@@ -7,6 +7,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Compendium.Agent.Tests/Compendium.Agent.Tests.csproj" />
+    <Project Path="tests/Compendium.Cli.Tests/Compendium.Cli.Tests.csproj" />
     <Project Path="tests/Compendium.Ingest.Tests/Compendium.Ingest.Tests.csproj" />
     <Project Path="tests/Compendium.Okf.Tests/Compendium.Okf.Tests.csproj" />
   </Folder>

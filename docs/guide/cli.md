@@ -1,6 +1,6 @@
 ﻿# CLI Reference
 
-The Compendium CLI provides command-line tools for initializing configuration, creating bundles, ingesting documents, and interacting with the system agent through chat.
+The Compendium CLI provides command-line tools for initializing configuration, creating bundles, ingesting documents, listing concepts, and interacting with the system agent through chat.
 
 ## Installation
 
@@ -8,13 +8,14 @@ See [Installation Guide](../getting-started/installation.md) for build and setup
 
 ## Available Commands
 
-Compendium currently supports four core commands:
+Compendium currently supports five core commands:
 
 ```bash
 compendium init                                              # Configure your model provider
 compendium new <path>                                        # Create a new OKF bundle
 compendium chat --bundle <path>                              # Chat with the Compendium agent
 compendium ingest --source <path> --bundle <path> [--type <Type>]  # Convert source documents into OKF concepts
+compendium list --bundle <path> [options]                    # List concepts in a bundle
 ```
 
 ## Commands
@@ -156,6 +157,85 @@ report.
 
 ---
 
+### `list`
+
+List concepts in an OKF bundle, optionally filtered by type, status, or tag.
+
+```bash
+compendium list --bundle <path> [options]
+```
+
+#### Required Arguments
+
+- `--bundle <path>` — OKF bundle directory to load
+
+#### Options
+
+```bash
+--type <string>        Filter by concept type (case-insensitive), e.g. System
+--status <string>      Filter by status (case-insensitive), e.g. stable
+--tag <string>         Filter by a single tag (case-insensitive); matches if
+                        the concept's tags frontmatter contains the value
+--format text|json     Output format. Default: text
+```
+
+Filters are AND'ed when more than one is given. Concepts are always sorted
+by id (ordinal).
+
+#### Text output
+
+Each matching concept is printed on its own line in the same shape the
+agent's `ListConcepts` tool uses, followed by a trailing count line:
+
+```
+systems/billing-service: Billing Service (status: stable)
+2 concept(s).
+```
+
+If nothing matches, the command prints `No concepts found.` and exits 0
+(no count line).
+
+#### JSON output
+
+`--format json` prints an indented JSON array. Each element is that
+concept's full frontmatter dictionary with an `id` key set to the concept
+id — including custom fields written by connectors or ingestion (for
+example `destination_types`, `source_systems`, nested `generated`).
+
+```bash
+compendium list --bundle my-catalog --type "Data Map" --format json | \
+  jq '.[] | select(.destination_types | contains("File"))'
+```
+
+#### Examples
+
+```bash
+# List everything in the sample catalog
+compendium list --bundle catalog/sample
+
+# Systems only
+compendium list --bundle catalog/sample --type System
+
+# Filter by tag and status
+compendium list --bundle catalog/sample --tag billing --status stable
+
+# Machine-readable frontmatter for scripting
+compendium list --bundle catalog/sample --format json
+```
+
+#### Example output
+
+```
+$ compendium list --bundle catalog/sample
+integrations/billing-to-inventory: Billing to Inventory: reservation release (status: stable)
+processes/order-fulfillment: Order Fulfillment (status: stable)
+systems/billing-service: Billing Service (status: stable)
+systems/inventory-service: Inventory Service (status: stable)
+4 concept(s).
+```
+
+---
+
 ### `chat`
 
 Start an interactive chat session with the system agent.
@@ -213,7 +293,7 @@ Source: systems/billing-service.md (stable)
 ```
 
 !!! note "Additional CLI Commands Planned"
-    Commands for `list`, `read`, `search`, `create`, `update`, `delete`, `validate`, `export`, and `stats` are planned for future releases. Currently, these operations can be performed through:
+    Commands for `read`, `search`, `create`, `update`, `delete`, `validate`, `export`, and `stats` are planned for future releases. Currently, these operations can be performed through:
     
     - **Chat interface** (`compendium chat`) - Use the agent to list, read, search, create, and update concepts
     - **Web UI** (`./bin/web/Compendium.Web`) - Visual interface for all operations
@@ -260,9 +340,11 @@ config nor `LITELLM_BASE_URL`/`LITELLM_API_KEY` are set.
 
 ### Listing Concepts
 
-Use the chat interface or directly read bundle directories:
-
 ```bash
+# Via CLI
+compendium list --bundle my-catalog
+compendium list --bundle my-catalog --type System --format json
+
 # Via chat
 compendium chat --bundle my-catalog
 > List all concepts
