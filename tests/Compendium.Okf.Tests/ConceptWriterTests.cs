@@ -42,10 +42,40 @@ public class ConceptWriterTests : IDisposable
     [Fact]
     public void CreateDedupesOnIdCollision()
     {
-        ConceptWriter.Create(_bundleRoot, "System", "Billing Service", "Duplicate.", "# Overview", null, Actor, AtUtc);
+        var result = ConceptWriter.Create(_bundleRoot, "System", "Billing Service", "Duplicate.", "# Overview", null, Actor, AtUtc);
 
+        Assert.True(result.Success);
+        Assert.Equal("systems/billing-service-2", result.ConceptId);
         var path = Path.Combine(_bundleRoot, "systems", "billing-service-2.md");
         Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public void CreateRejectsCollisionWhenDedupeDisabled()
+    {
+        var result = ConceptWriter.Create(
+            _bundleRoot, "System", "Billing Service", "Duplicate.", "# Overview", null, Actor, AtUtc,
+            dedupeOnCollision: false);
+
+        Assert.False(result.Success);
+        Assert.Equal("Concept already exists", result.Message);
+        Assert.Equal("systems/billing-service", result.ConceptId);
+        Assert.False(File.Exists(Path.Combine(_bundleRoot, "systems", "billing-service-2.md")));
+    }
+
+    [Fact]
+    public void CreateHonorsExplicitStatusAndSkipsAgentTagWhenRequested()
+    {
+        var result = ConceptWriter.Create(
+            _bundleRoot, "System", "Analytics API", "Real-time analytics.", "# Overview",
+            tags: ["api"], Actor, AtUtc, status: "stable", addAgentAuthoredTag: false);
+
+        Assert.True(result.Success);
+        var text = File.ReadAllText(Path.Combine(_bundleRoot, "systems", "analytics-api.md"));
+        Assert.Contains("status: stable", text);
+        Assert.Contains("tags: [api]", text);
+        Assert.DoesNotContain("agent-authored", text);
+        Assert.Contains("verified:", text);
     }
 
     [Fact]
