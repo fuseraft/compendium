@@ -3,14 +3,15 @@ using System.Text.RegularExpressions;
 
 namespace Compendium.Okf;
 
-public sealed record WriteResult(bool Success, string Message);
+public sealed record WriteResult(bool Success, string Message, string? ConceptId = null);
 
-// Writes concept files and log.md entries per SPEC.md. Every write this
-// class produces lands as `status: draft`, attributed via `generated` — a
-// human, not this class, is responsible for ever promoting a concept to
-// `stable` or setting the separate `verified` field (SPEC.md §5.2/§5.4).
+// Writes concept files and log.md entries per SPEC.md. Agent-facing callers
+// leave status at draft (dedupe on collision). The REST API may set status
+// and reject collisions with 409 instead of auto-incrementing the slug.
 public static class ConceptWriter
 {
+    private static readonly string[] ValidStatuses = ["draft", "stable", "deprecated"];
+
     public static WriteResult Create(
         string bundleRoot,
         string type,
@@ -19,8 +20,18 @@ public static class ConceptWriter
         string body,
         IReadOnlyList<string>? tags,
         string actor,
-        DateTime atUtc)
+        DateTime atUtc,
+        string status = "draft",
+        bool dedupeOnCollision = true,
+        bool addAgentAuthoredTag = true)
     {
+        var normalizedStatus = string.IsNullOrWhiteSpace(status) ? "draft" : status.Trim().ToLowerInvariant();
+        if (!ValidStatuses.Contains(normalizedStatus))
+        {
+            return new WriteResult(false,
+                $"Invalid status '{status}'. Must be one of: {string.Join(", ", ValidStatuses)}.");
+        }
+
         var baseId = $"{Pluralize(type)}/{Slugify(title)}";
         var id = baseId;
         var i = 2;
@@ -34,7 +45,12 @@ public static class ConceptWriter
 
             if (!File.Exists(candidatePath))
             {
-                var allTags = new List<string> { "agent-authored" };
+                var allTags = new List<string>();
+                if (addAgentAuthoredTag)
+                {
+                    allTags.Add("agent-authored");
+                }
+
                 if (tags is not null)
                 {
                     allTags.AddRange(tags);
@@ -48,15 +64,24 @@ public static class ConceptWriter
                 sb.AppendLine($"title: {YamlString(title)}");
                 sb.AppendLine($"description: {YamlString(description)}");
                 sb.AppendLine($"tags: [{string.Join(", ", allTags)}]");
-                sb.AppendLine("status: draft");
+                sb.AppendLine($"status: {normalizedStatus}");
                 sb.AppendLine($"generated: {{ by: {actor}, at: {atUtc:yyyy-MM-ddTHH:mm:ssZ} }}");
+                if (normalizedStatus == "stable")
+                {
+                    sb.AppendLine($"verified: {{ by: {actor}, at: {atUtc:yyyy-MM-ddTHH:mm:ssZ} }}");
+                }
                 sb.AppendLine("---");
                 sb.AppendLine();
                 sb.AppendLine(body.TrimEnd('\n'));
 
                 File.WriteAllText(candidatePath, sb.ToString());
                 ConceptLog.Append(bundleRoot, $"**Creation** — created `{id}` (by {actor}).", atUtc);
-                return new WriteResult(true, $"Created '{id}'.");
+                return new WriteResult(true, $"Created '{id}'.", id);
+            }
+
+            if (!dedupeOnCollision)
+            {
+                return new WriteResult(false, "Concept already exists", baseId);
             }
 
             id = $"{baseId}-{i}";
@@ -74,14 +99,14 @@ public static class ConceptWriter
 
         if (!File.Exists(path))
         {
-            return new WriteResult(false, $"No concept with id '{id}'.");
+            return new WriteResult(false, $"No concept with id '{id}'.", id);
         }
 
         var rawText = File.ReadAllText(path);
         var lines = rawText.Split('\n');
         if (lines.Length == 0 || lines[0].TrimEnd('\r') != "---")
         {
-            return new WriteResult(false, $"Concept '{id}' is missing a YAML frontmatter block.");
+            return new WriteResult(false, $"Concept '{id}' is missing a YAML frontmatter block.", id);
         }
 
         var closingLine = -1;
@@ -96,7 +121,7 @@ public static class ConceptWriter
 
         if (closingLine < 0)
         {
-            return new WriteResult(false, $"Concept '{id}' frontmatter block is not terminated with '---'.");
+            return new WriteResult(false, $"Concept '{id}' frontmatter block is not terminated with '---'.", id);
         }
 
         var frontmatterLines = lines[1..closingLine].ToList();
@@ -112,7 +137,7 @@ public static class ConceptWriter
         File.WriteAllText(path, newText);
 
         ConceptLog.Append(bundleRoot, $"**Update** — updated the body of `{id}` (by {actor}).", atUtc);
-        return new WriteResult(true, $"Updated '{id}'.");
+        return new WriteResult(true, $"Updated '{id}'.", id);
     }
 
     public static WriteResult AddLink(
@@ -132,7 +157,7 @@ public static class ConceptWriter
 
         if (!File.Exists(fromPath))
         {
-            return new WriteResult(false, $"No concept with id '{fromId}'.");
+            return new WriteResult(false, $"No concept with id '{fromId}'.", fromId);
         }
 
         var toValidation = ValidateId(bundleRoot, toId, out var toPath);
@@ -190,7 +215,7 @@ public static class ConceptWriter
         var note = File.Exists(toPath)
             ? ""
             : $" Note: '{toId}' does not currently exist in this bundle — the link is left dangling.";
-        return new WriteResult(true, $"Linked '{fromId}' to '{toId}' under '# {section}'.{note}");
+        return new WriteResult(true, $"Linked '{fromId}' to '{toId}' under '# {section}'.{note}", fromId);
     }
 
     public static WriteResult FlagForReview(string bundleRoot, string id, string reason, string actor, DateTime atUtc)
@@ -203,11 +228,11 @@ public static class ConceptWriter
 
         if (!File.Exists(path))
         {
-            return new WriteResult(false, $"No concept with id '{id}'.");
+            return new WriteResult(false, $"No concept with id '{id}'.", id);
         }
 
         ConceptLog.Append(bundleRoot, $"**Flag** — `{id}` flagged for review by {actor}: {reason}", atUtc);
-        return new WriteResult(true, $"Flagged '{id}' for review.");
+        return new WriteResult(true, $"Flagged '{id}' for review.", id);
     }
 
     public static WriteResult UpdateStatus(string bundleRoot, string id, string newStatus, string actor, DateTime atUtc)
@@ -220,21 +245,20 @@ public static class ConceptWriter
 
         if (!File.Exists(path))
         {
-            return new WriteResult(false, $"No concept with id '{id}'.");
+            return new WriteResult(false, $"No concept with id '{id}'.", id);
         }
 
         // Validate status
-        var validStatuses = new[] { "draft", "stable", "deprecated" };
-        if (!validStatuses.Contains(newStatus.ToLower()))
+        if (!ValidStatuses.Contains(newStatus.ToLower()))
         {
-            return new WriteResult(false, $"Invalid status '{newStatus}'. Must be one of: {string.Join(", ", validStatuses)}.");
+            return new WriteResult(false, $"Invalid status '{newStatus}'. Must be one of: {string.Join(", ", ValidStatuses)}.", id);
         }
 
         var rawText = File.ReadAllText(path);
         var lines = rawText.Split('\n');
         if (lines.Length == 0 || lines[0].TrimEnd('\r') != "---")
         {
-            return new WriteResult(false, $"Concept '{id}' is missing a YAML frontmatter block.");
+            return new WriteResult(false, $"Concept '{id}' is missing a YAML frontmatter block.", id);
         }
 
         var closingLine = -1;
@@ -249,7 +273,7 @@ public static class ConceptWriter
 
         if (closingLine < 0)
         {
-            return new WriteResult(false, $"Concept '{id}' frontmatter block is not terminated with '---'.");
+            return new WriteResult(false, $"Concept '{id}' frontmatter block is not terminated with '---'.", id);
         }
 
         var frontmatterLines = lines[1..closingLine].ToList();
@@ -267,7 +291,7 @@ public static class ConceptWriter
         File.WriteAllText(path, newText);
 
         ConceptLog.Append(bundleRoot, $"**Status Update** — `{id}` status changed to {newStatus} by {actor}.", atUtc);
-        return new WriteResult(true, $"Updated '{id}' status to {newStatus}.");
+        return new WriteResult(true, $"Updated '{id}' status to {newStatus}.", id);
     }
 
     public static WriteResult Delete(string bundleRoot, string id, string actor, DateTime atUtc)
@@ -280,12 +304,12 @@ public static class ConceptWriter
 
         if (!File.Exists(path))
         {
-            return new WriteResult(false, $"No concept with id '{id}'.");
+            return new WriteResult(false, $"No concept with id '{id}'.", id);
         }
 
         File.Delete(path);
         ConceptLog.Append(bundleRoot, $"**Deletion** — `{id}` deleted by {actor}.", atUtc);
-        return new WriteResult(true, $"Deleted '{id}'.");
+        return new WriteResult(true, $"Deleted '{id}'.", id);
     }
 
     private static WriteResult ValidateId(string bundleRoot, string id, out string fullPath)

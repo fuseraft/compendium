@@ -44,7 +44,13 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
 }
-app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+
+// Only rewrite non-API status pages — API controllers return JSON bodies
+// (including 404/409) that must not be replaced by the Blazor not-found page.
+app.UseWhen(
+    ctx => !ctx.Request.Path.StartsWithSegments("/api"),
+    branch => branch.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
+
 app.UseHttpsRedirection();
 
 app.UseAntiforgery();
@@ -56,3 +62,6 @@ app.MapRazorComponents<App>()
 app.MapControllers();
 
 app.Run();
+
+// Exposes the entry assembly to WebApplicationFactory in integration tests.
+public partial class Program;
