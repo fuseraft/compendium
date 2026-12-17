@@ -30,8 +30,10 @@ public class ReadRootsTests : IDisposable
     {
         var roots = new ReadRoots([_root, _outside]);
 
+        // The resolved path can be the real one (macOS's /var is a link to /private/var).
         Assert.True(roots.TryResolve("inside.md", out var full, out _));
-        Assert.Equal(Path.Combine(_root, "inside.md"), full);
+        Assert.EndsWith(Path.Combine("root", "inside.md"), full);
+        Assert.Equal("inside", File.ReadAllText(full));
     }
 
     [Fact]
