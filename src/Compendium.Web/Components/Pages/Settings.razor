@@ -157,7 +157,15 @@
                     </ol>
 
                     <p class="small text-muted mt-2">
-                        <strong>Note:</strong> Your API key is stored securely in Windows Credential Manager.
+                        <strong>Note:</strong>
+                        @if (LlmConfigService.GetKeyStoreInfo().StartsWith("no ", StringComparison.Ordinal))
+                        {
+                            <span>This machine has no OS keychain, so your API key can&apos;t be saved here. Set <code>LLM__ApiKey</code> (with <code>LLM__BaseUrl</code> and <code>LLM__ModelName</code>) in the server&apos;s environment instead.</span>
+                        }
+                        else
+                        {
+                            <span>Your API key is stored in @LlmConfigService.GetKeyStoreInfo().</span>
+                        }
                         Settings are saved to <code>~/.compendium/llm-config.json</code>.
                     </p>
 

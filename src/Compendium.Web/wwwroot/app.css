@@ -226,3 +226,54 @@ h1:focus {
     background-color: var(--fr-surface2);
     color: var(--fr-text);
 }
+/* Bootstrap's own variables, so its components (and their hover, active and checked states) use the palette. */
+:root {
+    --bs-primary: #c4452e;
+    --bs-primary-rgb: 196, 69, 46;
+    --bs-link-color: #c4452e;
+    --bs-link-color-rgb: 196, 69, 46;
+    --bs-link-hover-color: #e0784f;
+    --bs-link-hover-color-rgb: 224, 120, 79;
+    --bs-code-color: var(--fr-accent);
+    --bs-border-color: var(--fr-border);
+    --bs-body-bg: var(--fr-bg);
+    --bs-body-color: var(--fr-text);
+    --bs-secondary-color: var(--fr-muted);
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--fr-primary);
+    --bs-btn-border-color: var(--fr-primary);
+    --bs-btn-color: var(--fr-on-primary);
+    --bs-btn-hover-bg: var(--fr-primary-light);
+    --bs-btn-hover-border-color: var(--fr-primary-light);
+    --bs-btn-hover-color: var(--fr-on-primary);
+    --bs-btn-active-bg: var(--fr-primary);
+    --bs-btn-active-border-color: var(--fr-primary);
+    --bs-btn-active-color: var(--fr-on-primary);
+    --bs-btn-disabled-bg: var(--fr-primary);
+    --bs-btn-disabled-border-color: var(--fr-primary);
+    --bs-btn-disabled-color: var(--fr-on-primary);
+}
+
+.btn-outline-primary, .btn-outline-info {
+    --bs-btn-color: var(--fr-primary);
+    --bs-btn-border-color: var(--fr-primary);
+    --bs-btn-hover-bg: var(--fr-primary-dim);
+    --bs-btn-hover-border-color: var(--fr-primary);
+    --bs-btn-hover-color: var(--fr-primary);
+    --bs-btn-active-bg: var(--fr-primary);
+    --bs-btn-active-border-color: var(--fr-primary);
+    --bs-btn-active-color: var(--fr-on-primary);
+    --bs-btn-disabled-color: var(--fr-primary);
+    --bs-btn-disabled-border-color: var(--fr-primary);
+}
+
+.form-check-input:checked {
+    background-color: var(--fr-primary);
+    border-color: var(--fr-primary);
+}
+
+.form-check-input:focus, .form-select:focus {
+    border-color: var(--fr-primary);
+}

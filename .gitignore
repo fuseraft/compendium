@@ -25,6 +25,8 @@ yarn-error.log*
 
 # Build output
 dist/
+# Vendored front-end libraries ship their dist/ folder
+!src/Compendium.Web/wwwroot/lib/**/dist/
 build/
 *.log
 
