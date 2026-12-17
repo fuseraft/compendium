@@ -164,6 +164,52 @@ public class CompendiumToolsWriteTests : IDisposable
         Assert.Contains("An app or service.", result);
     }
 
+    [Fact]
+    public void ReadFileReadsInsideTheBundle()
+    {
+        var result = _tools.ReadFile("index.md");
+
+        Assert.DoesNotContain("outside the directories", result);
+        Assert.Contains("index.md", result);
+    }
+
+    [Fact]
+    public void FileToolsDenyPathsOutsideTheBundle()
+    {
+        var outside = Path.Combine(Path.GetTempPath(), "compendium-outside-" + Guid.NewGuid());
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "notes.txt"), "private");
+        try
+        {
+            Assert.Contains("outside the directories", _tools.ReadFile(Path.Combine(outside, "notes.txt")));
+            Assert.Contains("outside the directories", _tools.ListFiles(outside));
+            Assert.Contains("outside the directories", _tools.ReadDirectoryStructure(outside));
+        }
+        finally
+        {
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void FileToolsReadAnExtraRoot()
+    {
+        var repo = Path.Combine(Path.GetTempPath(), "compendium-repo-" + Guid.NewGuid());
+        Directory.CreateDirectory(repo);
+        File.WriteAllText(Path.Combine(repo, "Program.cs"), "class Program {}");
+        try
+        {
+            var tools = new CompendiumTools(BundleLoader.LoadBundle(_bundleRoot), [repo]);
+
+            Assert.Contains("class Program {}", tools.ReadFile(Path.Combine(repo, "Program.cs")));
+            Assert.Contains("Program.cs", tools.ListFiles(repo));
+        }
+        finally
+        {
+            Directory.Delete(repo, recursive: true);
+        }
+    }
+
     private void WriteBundleConfig(string json)
     {
         var dir = Path.Combine(_bundleRoot, ".compendium");

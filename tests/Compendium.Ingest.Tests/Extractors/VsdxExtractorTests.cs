@@ -1,4 +1,5 @@
 using Compendium.Ingest.Extractors;
+using OfficeIMO;
 using OfficeIMO.Visio;
 
 namespace Compendium.Ingest.Tests.Extractors;
@@ -31,9 +32,9 @@ public class VsdxExtractorTests
     private static void WriteFixtureVsdx(string path)
     {
         var document = VisioDocument.Create();
-        var page = document.AddPage("Page-1", 8.5, 11, VisioMeasurementUnit.Inches, null);
-        var lb = page.AddRectangle(1, 1, 2, 1, "Load Balancer");
-        var web = page.AddRectangle(4, 1, 2, 1, "Web Server");
+        var page = document.AddPage("Page-1", OfficeLength.Inches(8.5), OfficeLength.Inches(11), VisioMeasurementUnit.Inches, null);
+        var lb = page.AddRectangle(OfficeLength.Inches(1), OfficeLength.Inches(1), OfficeLength.Inches(2), OfficeLength.Inches(1), "Load Balancer");
+        var web = page.AddRectangle(OfficeLength.Inches(4), OfficeLength.Inches(1), OfficeLength.Inches(2), OfficeLength.Inches(1), "Web Server");
         var connector = page.AddConnector(lb, web, ConnectorKind.Straight, VisioSide.Auto, VisioSide.Auto);
         connector.Label = "routes";
         document.Save(path);

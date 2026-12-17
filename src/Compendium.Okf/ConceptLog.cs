@@ -41,10 +41,26 @@ public static class ConceptLog
             var insertAt = titleIndex >= 0 ? titleIndex + 1 : 0;
             while (insertAt < lines.Count && lines[insertAt].Trim().Length == 0)
             {
-                insertAt++;
+                lines.RemoveAt(insertAt);
             }
 
-            lines.InsertRange(insertAt, new[] { "", dateHeading, "", line });
+            var group = new List<string> { dateHeading, "", line };
+            if (insertAt < lines.Count)
+            {
+                group.Add("");
+            }
+
+            if (insertAt > 0)
+            {
+                group.Insert(0, "");
+            }
+
+            lines.InsertRange(insertAt, group);
+        }
+
+        if (lines[^1].Length > 0)
+        {
+            lines.Add("");
         }
 
         File.WriteAllText(path, string.Join('\n', lines));

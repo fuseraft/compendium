@@ -60,6 +60,154 @@ public class IngestionPipelineTests
         }
     }
 
+    [Fact]
+    public void ReingestRefreshesAnUnreviewedImport()
+    {
+        var sourceDir = CreateTempDir();
+        var bundleDir = CreateTempDir();
+        try
+        {
+            var source = Path.Combine(sourceDir, "runbook.txt");
+            File.WriteAllText(source, "Old text.");
+            new IngestionPipeline().Ingest(sourceDir, bundleDir);
+
+            File.WriteAllText(source, "New text.");
+            var result = new IngestionPipeline().Ingest(sourceDir, bundleDir);
+
+            Assert.Equal(0, result.ConceptsCreated);
+            Assert.Equal(1, result.ConceptsRefreshed);
+            Assert.Empty(result.KeptConcepts);
+            Assert.Contains("New text.", File.ReadAllText(Path.Combine(bundleDir, "documents", "runbook.md")));
+        }
+        finally
+        {
+            Directory.Delete(sourceDir, recursive: true);
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ReingestKeepsAReviewedConceptAndItsReference()
+    {
+        var sourceDir = CreateTempDir();
+        var bundleDir = CreateTempDir();
+        try
+        {
+            var source = Path.Combine(sourceDir, "runbook.txt");
+            File.WriteAllText(source, "Reviewed text.");
+            new IngestionPipeline().Ingest(sourceDir, bundleDir);
+            ConceptWriter.UpdateStatus(bundleDir, "documents/runbook", "stable", "user:web-ui", DateTime.UtcNow);
+            var conceptPath = Path.Combine(bundleDir, "documents", "runbook.md");
+            var reviewed = File.ReadAllText(conceptPath);
+
+            File.WriteAllText(source, "Changed text.");
+            var result = new IngestionPipeline().Ingest(sourceDir, bundleDir);
+
+            Assert.Equal(["documents/runbook"], result.KeptConcepts);
+            Assert.Equal(0, result.ConceptsWritten);
+            Assert.Equal(reviewed, File.ReadAllText(conceptPath));
+            Assert.Equal("Reviewed text.", File.ReadAllText(Path.Combine(bundleDir, "references", "runbook.txt")));
+            Assert.Equal("Changed text.", File.ReadAllText(Path.Combine(bundleDir, "references", "runbook-2.txt")));
+        }
+        finally
+        {
+            Directory.Delete(sourceDir, recursive: true);
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ReingestKeepsAConceptTheAgentWrote()
+    {
+        var sourceDir = CreateTempDir();
+        var bundleDir = CreateTempDir();
+        try
+        {
+            ConceptWriter.Create(bundleDir, "Document", "Runbook", "By the agent.", "# Overview\n\nAgent text.",
+                null, "agent:compendium-agent/0.1", DateTime.UtcNow);
+            File.WriteAllText(Path.Combine(sourceDir, "runbook.txt"), "Imported text.");
+
+            var result = new IngestionPipeline().Ingest(sourceDir, bundleDir);
+
+            Assert.Equal(["documents/runbook"], result.KeptConcepts);
+            Assert.Contains("Agent text.", File.ReadAllText(Path.Combine(bundleDir, "documents", "runbook.md")));
+        }
+        finally
+        {
+            Directory.Delete(sourceDir, recursive: true);
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void IdenticalReingestReusesTheReference()
+    {
+        var sourceDir = CreateTempDir();
+        var bundleDir = CreateTempDir();
+        try
+        {
+            File.WriteAllText(Path.Combine(sourceDir, "runbook.txt"), "Same text.");
+            new IngestionPipeline().Ingest(sourceDir, bundleDir);
+            new IngestionPipeline().Ingest(sourceDir, bundleDir);
+
+            Assert.Equal(["runbook.txt"], Directory.GetFiles(Path.Combine(bundleDir, "references")).Select(Path.GetFileName));
+        }
+        finally
+        {
+            Directory.Delete(sourceDir, recursive: true);
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void FilesInOneRunGetDistinctConcepts()
+    {
+        var sourceA = CreateTempDir();
+        var sourceB = CreateTempDir();
+        var bundleDir = CreateTempDir();
+        try
+        {
+            var a = Path.Combine(sourceA, "notes.txt");
+            var b = Path.Combine(sourceB, "notes.txt");
+            File.WriteAllText(a, "First.");
+            File.WriteAllText(b, "Second.");
+
+            var result = new IngestionPipeline().Ingest([a, b], bundleDir);
+
+            Assert.Equal(2, result.ConceptsCreated);
+            Assert.Contains("First.", File.ReadAllText(Path.Combine(bundleDir, "documents", "notes.md")));
+            Assert.Contains("Second.", File.ReadAllText(Path.Combine(bundleDir, "documents", "notes-2.md")));
+        }
+        finally
+        {
+            Directory.Delete(sourceA, recursive: true);
+            Directory.Delete(sourceB, recursive: true);
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void IngestionIsLogged()
+    {
+        var sourceDir = CreateTempDir();
+        var bundleDir = CreateTempDir();
+        try
+        {
+            File.WriteAllText(Path.Combine(sourceDir, "runbook.txt"), "Text.");
+
+            new IngestionPipeline().Ingest(sourceDir, bundleDir);
+
+            var log = File.ReadAllText(Path.Combine(bundleDir, "log.md"));
+            Assert.Contains("**Ingestion** — read 1 file(s): created 1 concept(s)", log);
+            Assert.Contains("process:compendium-ingest/0.1", log);
+        }
+        finally
+        {
+            Directory.Delete(sourceDir, recursive: true);
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
+
     private static string CreateTempDir()
     {
         var path = Path.Combine(Path.GetTempPath(), "compendium-ingest-tests-" + Guid.NewGuid());

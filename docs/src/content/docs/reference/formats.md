@@ -1,0 +1,57 @@
+---
+title: Supported formats
+description: The file types ingestion reads, and what each one becomes.
+---
+
+Ingestion picks an extractor by file extension, regardless of case. Files with any other extension
+are skipped and listed at the end of the run. Files over 200 MB are reported as failed and not
+read.
+
+| Extension | Format | One concept per | Title | Extra fields |
+|-----------|--------|-----------------|-------|--------------|
+| `.txt` | Plain text | file | file name | |
+| `.md` | Markdown | file | the frontmatter `title`, else the file name | |
+| `.pdf` | PDF | file | file name | |
+| `.docx` | Word | file | file name | |
+| `.json` | JSON | element of a top-level array, otherwise file | its `title`, `name` or `id`, else the file name | the object's scalar values |
+| `.xml` | XML | child element, when the root holds repeated children of one name; otherwise file | its `title`, `name` or `id` child, else the file name | the element's attributes and simple children |
+| `.csv` | CSV | row, or integration for a [data map](/compendium/guides/data-maps/) | the `Name` or `Title` column | the row's columns |
+| `.xlsx` | Excel | row of each worksheet (header in the first row), or integration for a data map | the `Name` or `Title` column | the row's columns |
+| `.eml` | Email | message | subject | `from`, `to`, `date` |
+| `.msg` | Outlook message | message | subject | `from`, `to`, `date` |
+| `.ost` | Outlook mailbox | message, across every folder | subject | `from`, `to`, `date` |
+| `.drawio` | draw.io | diagram page | page name | `shape_count`, `connector_count` |
+| `.vsdx` | Visio | page | page name | `shape_count`, `connector_count` |
+| `.archimate` | Archi model | ArchiMate element | element name | `archimate_type`, `layer`, `relationship_count` |
+
+## Notes
+
+- **Markdown** that already has OKF frontmatter keeps its title, and its frontmatter is dropped
+  from the text: the new concept gets fresh frontmatter from ingestion.
+- **PDF** text comes from the text layer, page by page. A scanned PDF with no text layer gives an
+  empty concept, since there's no OCR.
+- **Diagrams** become text listing each shape and what it connects to, so the agent can answer
+  "what talks to what". draw.io files can be compressed or plain XML.
+- **ArchiMate** elements carry the relationships they take part in. Relationships and views
+  aren't concepts of their own.
+- **Outlook mailboxes** are large, so each message's text is saved in `references/` instead of a
+  copy of the `.ost`. An unreadable message is skipped and the rest are read.
+- A title that would give two concepts the same file name in one run gets a number on the end.
+
+## Less tested
+
+Every extractor has unit tests, but a few were built from each format's public documentation
+without a real file from the producing application to check against:
+
+- compressed `.drawio` files (draw.io's default save format; uncompressed files are verified);
+- `.archimate` models exported by Archi;
+- `.msg` and `.ost` files.
+
+If one of these gives odd concepts, that's the first place to look. Please
+[open an issue](https://github.com/fuseraft/compendium/issues/new/choose) with a sample you can share.
+
+Archi's native `.archimate` format is supported; the Open Group exchange format isn't.
+
+To add a format, implement `IDocumentExtractor` in `src/Compendium.Ingest/Extractors/` and
+register its extension in `IngestionPipeline`. See
+[CONTRIBUTING.md](https://github.com/fuseraft/compendium/blob/main/CONTRIBUTING.md).

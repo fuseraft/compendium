@@ -44,7 +44,15 @@
                                 <h6 class="alert-heading">Ingestion Complete!</h6>
                                 <ul class="mb-0">
                                     <li>Files Processed: <strong>@ingestionResult.FilesProcessed</strong></li>
-                                    <li>Concepts Written: <strong>@ingestionResult.ConceptsWritten</strong></li>
+                                    <li>Concepts Created: <strong>@ingestionResult.ConceptsCreated</strong></li>
+                                    @if (ingestionResult.ConceptsRefreshed > 0)
+                                    {
+                                        <li>Unreviewed Imports Refreshed: <strong>@ingestionResult.ConceptsRefreshed</strong></li>
+                                    }
+                                    @if (ingestionResult.KeptConcepts.Count > 0)
+                                    {
+                                        <li>Kept Unchanged: <strong>@ingestionResult.KeptConcepts.Count</strong> (reviewed or hand-written)</li>
+                                    }
                                     @if (ingestionResult.SkippedFiles.Count > 0)
                                     {
                                         <li>Skipped Files: <strong>@ingestionResult.SkippedFiles.Count</strong> (unsupported format)</li>
@@ -57,6 +65,20 @@
                                 <hr>
                                 <button class="btn btn-primary" @onclick="ReloadBundle">Reload Bundle to See New Concepts</button>
                             </div>
+
+                            @if (ingestionResult.KeptConcepts.Count > 0)
+                            {
+                                <div class="alert alert-info">
+                                    <h6>Kept unchanged</h6>
+                                    <p class="small">These concepts already exist and someone reviewed or wrote them, so ingestion left them alone. Compare them with the new source in <code>references/</code>.</p>
+                                    <ul class="small mb-0">
+                                        @foreach (var id in ingestionResult.KeptConcepts)
+                                        {
+                                            <li><a href="concept/@id"><code>@id</code></a></li>
+                                        }
+                                    </ul>
+                                </div>
+                            }
 
                             @if (ingestionResult.FailedFiles.Count > 0)
                             {
@@ -579,7 +601,7 @@ Concept Type: {conceptType}
 ## Available Tools
 
 You have access to filesystem tools to read actual code files:
-- ReadFile(path) - Read the contents of any file in the repository
+- ReadFile(path) - Read a file in the repository (absolute paths, or relative to the bundle)
 - ListFiles(path, pattern, recursive) - List files matching a pattern (e.g. '*.sql', '*.cs', '*.java')
 - ReadDirectoryStructure(path, maxDepth) - Get detailed directory tree
 
@@ -615,7 +637,7 @@ Summarize what you created and why each concept is valuable.";
                 Model = LlmConfigService.ModelName!
             };
 
-            var tools = new Compendium.Agent.CompendiumTools(BundleService.CurrentBundle!);
+            var tools = new Compendium.Agent.CompendiumTools(BundleService.CurrentBundle!, [repositoryPath]);
             var agent = Compendium.Agent.CompendiumAgentFactory.Create(settings, tools, allowWrite: true);
             var session = await agent.CreateSessionAsync();
 

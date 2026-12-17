@@ -1,0 +1,17 @@
+{
+  "name": "compendium-docs",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.42.4",
+    "astro": "^7.4.12",
+    "astro-mermaid": "^2.2.2",
+    "mermaid": "^12.4.1",
+    "sharp": "^0.35.5"
+  }
+}
