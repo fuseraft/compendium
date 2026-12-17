@@ -21,7 +21,8 @@ concept per row.
 Leave a cell empty or write `N/A` when it doesn't apply, such as a schema for a file destination.
 
 A `.csv` or `.xlsx` file is treated as a data map when its header row has `Int Name`,
-`Record Type`, `SRC Column` and `DST Column`. Anything else is ingested a row at a time as usual.
+`Record Type`, `SRC Column` and `DST Column`, in any letter case. The other columns are optional:
+a missing one reads as `N/A`. Anything else is ingested a row at a time as usual.
 In an Excel workbook, only the first worksheet is read as a data map.
 
 ## Ingesting

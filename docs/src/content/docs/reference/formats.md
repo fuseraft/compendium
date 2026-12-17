@@ -26,6 +26,10 @@ read.
 
 ## Notes
 
+- **CSV** files are split on commas only; a file using semicolons or tabs reads as one column.
+  Quoted fields can hold commas, line breaks and doubled quotes (`""`). A short row's missing
+  fields are empty, and a stray quote in an unquoted field is kept as text. A quoted field that's
+  never closed fails the file, naming the line, rather than swallowing the rows after it.
 - **Markdown** that already has OKF frontmatter keeps its title, and its frontmatter is dropped
   from the text: the new concept gets fresh frontmatter from ingestion.
 - **PDF** text comes from the text layer, page by page. A scanned PDF with no text layer gives an

@@ -1,6 +1,3 @@
-using System.Globalization;
-using CsvHelper;
-
 namespace Compendium.Ingest.Extractors;
 
 // Wrapper extractor that auto-detects data map files and delegates to the
@@ -29,15 +26,11 @@ public sealed class SmartCsvExtractor : IDocumentExtractor
     {
         try
         {
-            using var reader = new StreamReader(filePath);
-            using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
-
-            csv.Read();
-            csv.ReadHeader();
-            var headers = csv.HeaderRecord ?? [];
+            using var csv = CsvFile.Open(filePath);
+            var headers = csv.Headers;
 
             return DataMapHeaders.All(required =>
-                headers.Any(h => string.Equals(h, required, StringComparison.OrdinalIgnoreCase)));
+                headers.Any(h => string.Equals(h.Trim(), required, StringComparison.OrdinalIgnoreCase)));
         }
         catch
         {

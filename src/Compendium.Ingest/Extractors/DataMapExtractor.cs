@@ -1,6 +1,4 @@
-using System.Globalization;
 using System.Text;
-using CsvHelper;
 
 namespace Compendium.Ingest.Extractors;
 
@@ -29,12 +27,8 @@ public sealed class DataMapExtractor : IDocumentExtractor
 
     public IReadOnlyList<ExtractedRecord> Extract(string filePath)
     {
-        using var reader = new StreamReader(filePath);
-        using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
-
-        csv.Read();
-        csv.ReadHeader();
-        var headers = csv.HeaderRecord ?? [];
+        using var csv = CsvFile.Open(filePath);
+        var headers = csv.Headers;
 
         // Verify this is a data map file
         if (!IsDataMapFile(headers))
@@ -42,12 +36,30 @@ public sealed class DataMapExtractor : IDocumentExtractor
             return [];
         }
 
+        // Header names match in any case, and only the required columns have to be there.
+        var columns = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < headers.Count; i++)
+        {
+            columns.TryAdd(headers[i].Trim(), i);
+        }
+
+        string Field(string header) =>
+            columns.TryGetValue(header, out var i) ? (csv.GetStringOrNull(i) ?? "").Trim() : "";
+
+        string FieldOrNA(string header)
+        {
+            var value = Field(header);
+            return string.IsNullOrWhiteSpace(value) || value.Equals("N/A", StringComparison.OrdinalIgnoreCase)
+                ? "N/A"
+                : value;
+        }
+
         // Group rows by integration name
         var integrations = new Dictionary<string, IntegrationData>();
 
         while (csv.Read())
         {
-            var intName = csv.GetField("Int Name")?.Trim() ?? "";
+            var intName = Field("Int Name");
             if (string.IsNullOrWhiteSpace(intName))
                 continue;
 
@@ -57,24 +69,24 @@ public sealed class DataMapExtractor : IDocumentExtractor
                 integrations[intName] = data;
             }
 
-            var recordType = csv.GetField("Record Type")?.Trim() ?? "";
+            var recordType = Field("Record Type");
 
             if (recordType == "1-High-Level Overview")
             {
-                data.Overview = csv.GetField("Details")?.Trim() ?? "";
+                data.Overview = Field("Details");
             }
             else if (recordType == "2-Field Mapping")
             {
                 data.Mappings.Add(new FieldMapping(
-                    SrcDb: GetFieldOrNA(csv, "SRC DB"),
-                    SrcSchema: GetFieldOrNA(csv, "SRC Schema"),
-                    SrcTable: GetFieldOrNA(csv, "SRC Table"),
-                    SrcColumn: GetFieldOrNA(csv, "SRC Column"),
-                    DstDb: GetFieldOrNA(csv, "DST DB"),
-                    DstSchema: GetFieldOrNA(csv, "DST Schema"),
-                    DstTable: GetFieldOrNA(csv, "DST Table"),
-                    DstColumn: GetFieldOrNA(csv, "DST Column"),
-                    Details: csv.GetField("Details")?.Trim() ?? ""
+                    SrcDb: FieldOrNA("SRC DB"),
+                    SrcSchema: FieldOrNA("SRC Schema"),
+                    SrcTable: FieldOrNA("SRC Table"),
+                    SrcColumn: FieldOrNA("SRC Column"),
+                    DstDb: FieldOrNA("DST DB"),
+                    DstSchema: FieldOrNA("DST Schema"),
+                    DstTable: FieldOrNA("DST Table"),
+                    DstColumn: FieldOrNA("DST Column"),
+                    Details: Field("Details")
                 ));
             }
         }
@@ -91,18 +103,10 @@ public sealed class DataMapExtractor : IDocumentExtractor
         return records;
     }
 
-    private static bool IsDataMapFile(string[] headers)
+    private static bool IsDataMapFile(IReadOnlyList<string> headers)
     {
         return RequiredHeaders.All(required =>
-            headers.Any(h => string.Equals(h, required, StringComparison.OrdinalIgnoreCase)));
-    }
-
-    private static string GetFieldOrNA(CsvReader csv, string header)
-    {
-        var value = csv.GetField(header)?.Trim() ?? "";
-        return string.IsNullOrWhiteSpace(value) || value.Equals("N/A", StringComparison.OrdinalIgnoreCase)
-            ? "N/A"
-            : value;
+            headers.Any(h => string.Equals(h.Trim(), required, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static string FormatIntegrationAsMarkdown(IntegrationData data)
