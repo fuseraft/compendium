@@ -1,4 +1,6 @@
+using System.Text;
 using Compendium.Ingest.Extractors;
+using Compendium.Okf;
 
 namespace Compendium.Ingest;
 
@@ -6,12 +8,25 @@ public sealed record IngestionResult(
     int FilesProcessed,
     int ConceptsWritten,
     IReadOnlyList<string> SkippedFiles,
-    IReadOnlyList<(string File, string Error)> FailedFiles);
+    IReadOnlyList<(string File, string Error)> FailedFiles)
+{
+    public int ConceptsCreated { get; init; }
+
+    public int ConceptsRefreshed { get; init; }
+
+    /// <summary>Ids of existing concepts left alone because someone reviewed or wrote them.</summary>
+    public IReadOnlyList<string> KeptConcepts { get; init; } = [];
+}
 
 // Walks a file or directory, dispatches each file to the extractor for its
 // extension, mirrors the original into <bundle>/references/ (SPEC.md §6.3),
 // and writes one OKF concept per ExtractedRecord. One bad file never aborts
 // the run — it's recorded in FailedFiles and ingestion continues.
+//
+// Re-ingesting refreshes concepts that are still unreviewed imports, and
+// never touches one a person reviewed or that the agent, the API or a person
+// wrote. Reference copies are never overwritten, so a kept concept's source
+// stays the file it was reviewed against.
 public sealed class IngestionPipeline
 {
     // Extractors for archive-based formats (xlsx/docx/vsdx are zip; pdf has
@@ -39,14 +54,22 @@ public sealed class IngestionPipeline
             [".archimate"] = (new ArchimateExtractor(), "archimate"),
         };
 
+    private const string Actor = "process:compendium-ingest/0.1";
+
     public IngestionResult Ingest(string sourcePath, string bundleRoot, string conceptType = "Document")
     {
         var files = File.Exists(sourcePath)
             ? new[] { sourcePath }
             : Directory.EnumerateFiles(sourcePath, "*", SearchOption.AllDirectories).ToArray();
+        return Ingest(files, bundleRoot, conceptType);
+    }
 
+    /// <summary>Ingests several files as one run, so their concepts get distinct names.</summary>
+    public IngestionResult Ingest(IReadOnlyList<string> files, string bundleRoot, string conceptType = "Document")
+    {
         var referencesDir = Path.Combine(bundleRoot, "references");
-        var conceptsDir = Path.Combine(bundleRoot, Pluralize(conceptType));
+        var typeDir = Pluralize(conceptType);
+        var conceptsDir = Path.Combine(bundleRoot, typeDir);
         Directory.CreateDirectory(referencesDir);
         Directory.CreateDirectory(conceptsDir);
 
@@ -55,8 +78,11 @@ public sealed class IngestionPipeline
 
         var skipped = new List<string>();
         var failed = new List<(string, string)>();
+        var kept = new List<string>();
         var processed = 0;
-        var written = 0;
+        var created = 0;
+        var refreshed = 0;
+        var atUtc = DateTime.UtcNow;
 
         foreach (var file in files)
         {
@@ -83,20 +109,28 @@ public sealed class IngestionPipeline
                 string? sharedMirrorName = null;
                 if (records.Any(r => r.MirrorText is null))
                 {
-                    sharedMirrorName = Slug.Unique(Path.GetFileNameWithoutExtension(file), usedReferenceNames) + ext;
-                    File.Copy(file, Path.Combine(referencesDir, sharedMirrorName), overwrite: true);
+                    sharedMirrorName = Mirror(
+                        referencesDir, Slug.Of(Path.GetFileNameWithoutExtension(file)), ext,
+                        File.ReadAllBytes(file), usedReferenceNames);
                 }
 
                 foreach (var record in records)
                 {
                     var slug = Slug.Unique(record.Title, usedConceptSlugs);
+                    var conceptPath = Path.Combine(conceptsDir, $"{slug}.md");
+                    var exists = File.Exists(conceptPath);
+                    if (exists && !IsUnreviewedImport(conceptPath))
+                    {
+                        kept.Add($"{typeDir}/{slug}");
+                        continue;
+                    }
 
                     string resourcePath;
                     string sourceTitle;
                     if (record.MirrorText is not null)
                     {
-                        var mirroredName = Slug.Unique(slug, usedReferenceNames) + ".txt";
-                        File.WriteAllText(Path.Combine(referencesDir, mirroredName), record.MirrorText);
+                        var mirroredName = Mirror(
+                            referencesDir, slug, ".txt", Encoding.UTF8.GetBytes(record.MirrorText), usedReferenceNames);
                         resourcePath = $"/references/{mirroredName}";
                         sourceTitle = mirroredName;
                     }
@@ -111,11 +145,17 @@ public sealed class IngestionPipeline
                         Format: entry.Format,
                         SourceResourcePath: resourcePath,
                         SourceTitle: sourceTitle,
-                        GeneratedAtUtc: DateTime.UtcNow);
+                        GeneratedAtUtc: atUtc);
 
-                    var markdown = ConceptBuilder.Build(record, options);
-                    File.WriteAllText(Path.Combine(conceptsDir, $"{slug}.md"), markdown);
-                    written++;
+                    File.WriteAllText(conceptPath, ConceptBuilder.Build(record, options));
+                    if (exists)
+                    {
+                        refreshed++;
+                    }
+                    else
+                    {
+                        created++;
+                    }
                 }
             }
             catch (Exception ex)
@@ -124,7 +164,78 @@ public sealed class IngestionPipeline
             }
         }
 
-        return new IngestionResult(processed, written, skipped, failed);
+        if (created + refreshed + kept.Count > 0)
+        {
+            ConceptLog.Append(bundleRoot, LogEntry(processed, created, refreshed, kept), atUtc);
+        }
+
+        return new IngestionResult(processed, created + refreshed, skipped, failed)
+        {
+            ConceptsCreated = created,
+            ConceptsRefreshed = refreshed,
+            KeptConcepts = kept,
+        };
+    }
+
+    // Only a draft that ingestion itself wrote, and nobody verified, may be replaced.
+    private static bool IsUnreviewedImport(string conceptPath)
+    {
+        try
+        {
+            var (frontmatter, _) = OkfParser.ParseConcept(File.ReadAllText(conceptPath));
+            var status = frontmatter.TryGetValue("status", out var s) ? s?.ToString() : null;
+            var by = frontmatter.TryGetValue("generated", out var g) && g is IDictionary<object, object> generated
+                && generated.TryGetValue("by", out var b) ? b?.ToString() : null;
+            return string.Equals(status, "draft", StringComparison.OrdinalIgnoreCase)
+                && by is not null && by.StartsWith("process:compendium-ingest", StringComparison.Ordinal)
+                && !frontmatter.ContainsKey("verified");
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    // Reuses a reference with identical bytes; otherwise picks a free name rather than overwrite one.
+    private static string Mirror(string referencesDir, string baseName, string ext, byte[] content, HashSet<string> used)
+    {
+        for (var i = 1; ; i++)
+        {
+            var name = (i == 1 ? baseName : $"{baseName}-{i}") + ext;
+            if (used.Contains(name))
+            {
+                continue;
+            }
+
+            var path = Path.Combine(referencesDir, name);
+            if (File.Exists(path))
+            {
+                if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(content))
+                {
+                    continue;
+                }
+            }
+            else
+            {
+                File.WriteAllBytes(path, content);
+            }
+
+            used.Add(name);
+            return name;
+        }
+    }
+
+    private static string LogEntry(int files, int created, int refreshed, IReadOnlyList<string> kept)
+    {
+        var entry = $"**Ingestion** — read {files} file(s): created {created} concept(s), refreshed {refreshed} unreviewed import(s)";
+        if (kept.Count > 0)
+        {
+            var shown = string.Join(", ", kept.Take(10).Select(id => $"`{id}`"));
+            var more = kept.Count > 10 ? $" and {kept.Count - 10} more" : "";
+            entry += $", kept {kept.Count} reviewed or hand-written concept(s) unchanged: {shown}{more}";
+        }
+
+        return entry + $" (by {Actor}).";
     }
 
     private static string Pluralize(string type)

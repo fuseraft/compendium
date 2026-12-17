@@ -25,7 +25,18 @@ public static class IngestCommand
         var pipeline = new IngestionPipeline();
         var result = pipeline.Ingest(source, bundle, type);
 
-        Console.WriteLine($"Processed {result.FilesProcessed} file(s), wrote {result.ConceptsWritten} concept(s) to {bundle}");
+        Console.WriteLine(
+            $"Processed {result.FilesProcessed} file(s): created {result.ConceptsCreated} concept(s), " +
+            $"refreshed {result.ConceptsRefreshed} unreviewed import(s) in {bundle}");
+
+        if (result.KeptConcepts.Count > 0)
+        {
+            Console.WriteLine($"Kept {result.KeptConcepts.Count} reviewed or hand-written concept(s) unchanged:");
+            foreach (var id in result.KeptConcepts)
+            {
+                Console.WriteLine($"  - {id}");
+            }
+        }
 
         if (result.SkippedFiles.Count > 0)
         {

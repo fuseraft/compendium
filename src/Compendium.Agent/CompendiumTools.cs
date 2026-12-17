@@ -12,11 +12,20 @@ public sealed class CompendiumTools
 {
     private const string Actor = "agent:compendium-agent/0.1";
 
-    private Bundle _bundle;
+    private static readonly EnumerationOptions NoLinks = new()
+    {
+        AttributesToSkip = FileAttributes.ReparsePoint,
+        IgnoreInaccessible = true,
+    };
 
-    public CompendiumTools(Bundle bundle)
+    private Bundle _bundle;
+    private readonly ReadRoots _readRoots;
+
+    // The file tools read inside the bundle and inside extraReadRoots (e.g. a repository being analyzed), nowhere else.
+    public CompendiumTools(Bundle bundle, IEnumerable<string>? extraReadRoots = null)
     {
         _bundle = bundle;
+        _readRoots = new ReadRoots(new[] { bundle.RootPath }.Concat(extraReadRoots ?? []));
     }
 
     [Description("List concept ids in the knowledge bundle, optionally filtered by concept type.")]
@@ -151,23 +160,28 @@ public sealed class CompendiumTools
         return result.Message;
     }
 
-    [Description("Read the contents of a file from the filesystem. Use this to read source code, configuration files, documentation, or any other text files you need to analyze.")]
+    [Description("Read a text file inside the bundle or a directory opened to you, e.g. source code, configuration or documentation. Relative paths are resolved against the bundle.")]
     public string ReadFile([Description("The absolute or relative path to the file to read.")] string path)
     {
+        if (!_readRoots.TryResolve(path, out var fullPath, out var denied))
+        {
+            return denied;
+        }
+
         try
         {
-            if (!File.Exists(path))
+            if (!File.Exists(fullPath))
             {
                 return $"File not found: {path}";
             }
 
-            var fileInfo = new FileInfo(path);
+            var fileInfo = new FileInfo(fullPath);
             if (fileInfo.Length > 1_000_000) // 1MB limit
             {
                 return $"File too large to read (>{fileInfo.Length:N0} bytes): {path}";
             }
 
-            var content = File.ReadAllText(path);
+            var content = File.ReadAllText(fullPath);
             return $"=== {path} ({fileInfo.Length:N0} bytes) ===\n{content}";
         }
         catch (Exception ex)
@@ -176,28 +190,38 @@ public sealed class CompendiumTools
         }
     }
 
-    [Description("List files in a directory, optionally filtered by pattern (e.g. '*.sql', '*.cs'). Returns file names with sizes and last modified dates.")]
+    [Description("List files in a directory inside the bundle or a directory opened to you, optionally filtered by pattern (e.g. '*.sql', '*.cs'). Returns file names with sizes and last modified dates.")]
     public string ListFiles(
         [Description("The directory path to list files from.")] string path,
         [Description("Optional file pattern like '*.sql' or '*.cs'. Use '*' for all files.")] string? pattern = "*",
         [Description("Include subdirectories recursively. Default is false.")] bool recursive = false)
     {
+        if (!_readRoots.TryResolve(path, out var fullPath, out var denied))
+        {
+            return denied;
+        }
+
         try
         {
-            if (!Directory.Exists(path))
+            if (!Directory.Exists(fullPath))
             {
                 return $"Directory not found: {path}";
             }
 
-            var searchOption = recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
-            var files = Directory.GetFiles(path, pattern ?? "*", searchOption)
+            var options = new EnumerationOptions
+            {
+                AttributesToSkip = NoLinks.AttributesToSkip,
+                IgnoreInaccessible = true,
+                RecurseSubdirectories = recursive,
+            };
+            var files = Directory.EnumerateFiles(fullPath, pattern ?? "*", options)
                 .Select(f => new FileInfo(f))
                 .OrderBy(f => f.FullName)
                 .Take(500); // Limit to 500 files
 
             var lines = files.Select(f =>
             {
-                var relativePath = Path.GetRelativePath(path, f.FullName);
+                var relativePath = Path.GetRelativePath(fullPath, f.FullName);
                 return $"{relativePath} ({f.Length:N0} bytes, modified {f.LastWriteTime:yyyy-MM-dd})";
             });
 
@@ -210,14 +234,19 @@ public sealed class CompendiumTools
         }
     }
 
-    [Description("Get a recursive directory tree structure showing folders and file counts. Useful for understanding repository organization.")]
+    [Description("Get a recursive directory tree, with file counts, of a directory inside the bundle or a directory opened to you. Useful for understanding repository organization.")]
     public string ReadDirectoryStructure(
         [Description("The directory path to analyze.")] string path,
         [Description("Maximum depth to traverse. Default is 3 levels.")] int maxDepth = 3)
     {
+        if (!_readRoots.TryResolve(path, out var fullPath, out var denied))
+        {
+            return denied;
+        }
+
         try
         {
-            if (!Directory.Exists(path))
+            if (!Directory.Exists(fullPath))
             {
                 return $"Directory not found: {path}";
             }
@@ -233,18 +262,23 @@ public sealed class CompendiumTools
                 try
                 {
                     var dirInfo = new DirectoryInfo(dir);
-                    var subdirs = dirInfo.GetDirectories()
+                    var subdirs = dirInfo.GetDirectories("*", NoLinks)
                         .Where(d => !d.Attributes.HasFlag(FileAttributes.System) &&
                                    !d.Attributes.HasFlag(FileAttributes.Hidden) &&
                                    !d.Name.StartsWith('.'))
                         .OrderBy(d => d.Name)
                         .ToList();
 
-                    var files = dirInfo.GetFiles().Length;
+                    var files = dirInfo.GetFiles("*", NoLinks).Length;
 
                     foreach (var subdir in subdirs)
                     {
-                        var subfiles = subdir.GetFiles("*", SearchOption.AllDirectories).Length;
+                        var subfiles = subdir.GetFiles("*", new EnumerationOptions
+                        {
+                            AttributesToSkip = NoLinks.AttributesToSkip,
+                            IgnoreInaccessible = true,
+                            RecurseSubdirectories = true,
+                        }).Length;
                         lines.Add($"{indent}📁 {subdir.Name}/ ({subfiles} files)");
                         TraverseDirectory(subdir.FullName, depth + 1, indent + "  ");
                     }
@@ -260,7 +294,7 @@ public sealed class CompendiumTools
                 }
             }
 
-            TraverseDirectory(path, 0, "");
+            TraverseDirectory(fullPath, 0, "");
             return string.Join('\n', lines);
         }
         catch (Exception ex)

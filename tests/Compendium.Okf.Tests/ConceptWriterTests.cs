@@ -102,6 +102,20 @@ public class ConceptWriterTests : IDisposable
     }
 
     [Fact]
+    public void UpdateBodyDropsAnEarlierVerification()
+    {
+        ConceptWriter.UpdateStatus(_bundleRoot, "systems/billing-service", "stable", "user:web-ui", AtUtc);
+        var path = Path.Combine(_bundleRoot, "systems", "billing-service.md");
+        Assert.Contains("verified: { by: user:web-ui", File.ReadAllText(path));
+
+        ConceptWriter.UpdateBody(_bundleRoot, "systems/billing-service", "# Overview\n\nRewritten.", Actor, AtUtc);
+
+        var text = File.ReadAllText(path);
+        Assert.Contains("status: draft", text);
+        Assert.DoesNotContain("verified:", text);
+    }
+
+    [Fact]
     public void UpdateBodyMissingIdFails()
     {
         var result = ConceptWriter.UpdateBody(_bundleRoot, "systems/does-not-exist", "body", Actor, AtUtc);
@@ -184,6 +198,19 @@ public class ConceptWriterTests : IDisposable
         var headingCount = log.Split('\n').Count(l => l.TrimEnd('\r') == "## 2026-08-16");
         Assert.Equal(1, headingCount);
         Assert.True(log.IndexOf("Second flag.", StringComparison.Ordinal) < log.IndexOf("First flag.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LogKeepsOneBlankLineAroundEachDay()
+    {
+        File.WriteAllText(Path.Combine(_bundleRoot, "log.md"), "# Log\n");
+
+        ConceptWriter.FlagForReview(_bundleRoot, "systems/billing-service", "Older.", Actor, AtUtc);
+        ConceptWriter.FlagForReview(_bundleRoot, "systems/billing-service", "Newer.", Actor, AtUtc.AddDays(1));
+
+        var log = File.ReadAllText(Path.Combine(_bundleRoot, "log.md"));
+        Assert.StartsWith("# Log\n\n## 2026-08-17\n\n- **Flag**", log);
+        Assert.Contains("Newer.\n\n## 2026-08-16\n\n- **Flag**", log);
     }
 
     private static void CopyDirectory(string source, string destination)

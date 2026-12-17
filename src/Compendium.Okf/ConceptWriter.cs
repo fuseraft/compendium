@@ -132,6 +132,8 @@ public static class ConceptWriter
         // A body change invalidates any prior human review — every agent
         // write lands back at draft; only a human promotes to stable.
         ReplaceOrAddLine(frontmatterLines, @"^status:\s*\S+", "status: draft");
+        // The person who verified the old body didn't verify this one.
+        frontmatterLines.RemoveAll(l => Regex.IsMatch(l, @"^verified:\s*\{"));
 
         var newText = "---\n" + string.Join('\n', frontmatterLines) + "\n---\n\n" + newBody.TrimEnd('\n') + "\n";
         File.WriteAllText(path, newText);
