@@ -10,38 +10,50 @@ on:
 permissions:
   contents: read   # minimum needed for actions/checkout on all jobs
 
+# A new push to a pull request replaces its running checks; pushes to main and tags always finish.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  # Build & Test — runs on every push and PR
+  # Build & Test — every push and PR. The secret store and file paths differ per OS, so all three run.
   build:
-    name: Build & Test
-    runs-on: ubuntu-latest
+    name: Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # MinVer needs full history to derive the version from git tags
 
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
-      - name: Restore dependencies
-        run: dotnet restore
+      - name: Build & test (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: ./build.sh --target=Test
 
-      - name: Build
-        run: ./build.sh --target=Build
+      - name: Build & test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build.ps1 -Target Test
 
-      - name: Test
-        run: dotnet test --nologo --logger "console;verbosity=normal"
-
-  # Publish — self-contained binaries for CLI and Web
+  # Publish — self-contained binaries for CLI and Web.
   # Runs on push to main and on tag pushes (not on PRs).
   publish:
     name: Publish (${{ matrix.rid }}, ${{ matrix.project }})
     needs: build
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     strategy:
       fail-fast: false
@@ -49,35 +61,42 @@ jobs:
         include:
           # CLI builds
           - project: cli
+            target: PublishCli
             rid: linux-x64
             archive: tar
           - project: cli
+            target: PublishCli
             rid: linux-arm64
             archive: tar
           - project: cli
+            target: PublishCli
             rid: win-x64
             archive: zip
           - project: cli
+            target: PublishCli
             rid: osx-x64
             archive: tar
           - project: cli
+            target: PublishCli
             rid: osx-arm64
             archive: tar
           # Web builds
           - project: web
+            target: PublishWeb
             rid: linux-x64
             archive: tar
           - project: web
+            target: PublishWeb
             rid: win-x64
             archive: zip
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # MinVer needs full history to derive the version from git tags
 
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
@@ -95,25 +114,32 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Publish CLI
-        if: matrix.project == 'cli'
-        run: ./build.sh --target=PublishCli --runtime=${{ matrix.rid }}
+      # Tests already ran in the build job, so skip re-running them per RID.
+      - name: Publish
+        run: ./build.sh --target=${{ matrix.target }} --runtime=${{ matrix.rid }} --skipTests=true
 
-      - name: Publish Web
-        if: matrix.project == 'web'
-        run: ./build.sh --target=PublishWeb --runtime=${{ matrix.rid }}
+      # The binary carries its own .NET runtime, so it must be the latest .NET 10 patch.
+      - name: Check bundled .NET runtime is current
+        run: |
+          latest=$(curl -fsSL https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/10.0/releases.json | jq -r '."latest-runtime"')
+          bundled=$(grep -rhaoE 'Microsoft\.NETCore\.App\.Runtime\.${{ matrix.rid }}/[0-9.]+' bin/${{ matrix.project }} | head -1 | cut -d/ -f2)
+          echo "bundled .NET runtime: ${bundled:-unknown}, latest: $latest"
+          if [ "$bundled" != "$latest" ]; then
+            echo "::error::The binary bundles .NET runtime ${bundled:-unknown}, but $latest is the latest .NET 10 patch."
+            exit 1
+          fi
 
       - name: Archive CLI (tar)
         if: matrix.project == 'cli' && matrix.archive == 'tar'
         run: |
           tar -czf compendium-cli-${{ steps.ver.outputs.version }}-${{ matrix.rid }}.tar.gz \
-            -C bin/cli Compendium.Cli
+            -C bin/cli compendium
 
       - name: Archive CLI (zip)
         if: matrix.project == 'cli' && matrix.archive == 'zip'
         run: |
           cd bin/cli
-          zip ../../compendium-cli-${{ steps.ver.outputs.version }}-${{ matrix.rid }}.zip Compendium.Cli.exe
+          zip ../../compendium-cli-${{ steps.ver.outputs.version }}-${{ matrix.rid }}.zip compendium.exe
 
       - name: Archive Web (tar)
         if: matrix.project == 'web' && matrix.archive == 'tar'
@@ -128,7 +154,7 @@ jobs:
           zip -r ../compendium-web-${{ steps.ver.outputs.version }}-${{ matrix.rid }}.zip web
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: compendium-${{ matrix.project }}-${{ matrix.rid }}
           path: compendium-${{ matrix.project }}-${{ steps.ver.outputs.version }}-${{ matrix.rid }}.*
@@ -147,13 +173,13 @@ jobs:
 
     steps:
       - name: Download all platform artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
 
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: artifacts/*
           generate_release_notes: true
