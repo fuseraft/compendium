@@ -1,0 +1,48 @@
+---
+title: Compendium
+description: Turn the documents your organization already has into an agent-curated knowledge catalog in the Open Knowledge Format.
+template: splash
+hero:
+  tagline: Turn the documents your organization already has into a knowledge catalog an agent can answer from and help keep current. Every concept is a plain markdown file in the Open Knowledge Format, so the catalog lives in git and reads fine without Compendium.
+  image:
+    file: ../../assets/logo.svg
+  actions:
+    - text: Get started
+      link: /compendium/start/quickstart/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/fuseraft/compendium
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid stagger>
+	<Card title="Plain files, no store" icon="document">
+		A bundle is a directory of markdown concepts with YAML frontmatter, conforming to the
+		[Open Knowledge Format](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md).
+		`cat` a concept, diff it, review it in a pull request. See [Bundles and concepts](/compendium/guides/bundles/).
+	</Card>
+	<Card title="Ingest what you have" icon="add-document">
+		Point Compendium at a folder of PDFs, Word files, spreadsheets, mailboxes, draw.io and Visio
+		diagrams or Archi models, and it writes one concept per document, row, message or element,
+		with the original kept for provenance. See [Ingestion](/compendium/guides/ingestion/).
+	</Card>
+	<Card title="An agent that cites" icon="comment-alt">
+		Ask the Compendium agent about your systems and integrations. It answers from the bundle,
+		cites the concept it used, and says when that concept hasn't been reviewed. See [Chat](/compendium/guides/chat/).
+	</Card>
+	<Card title="People decide what's true" icon="approve-check">
+		Everything an agent or an import writes is a `draft`. Only a person promotes a concept to
+		`stable`, and every change is recorded in the bundle's `log.md`. See [Review](/compendium/guides/review/).
+	</Card>
+	<Card title="CLI, Web UI and REST API" icon="laptop">
+		Script it with the `compendium` CLI, browse and review in the Web UI, or read and write
+		concepts over a small JSON API. See the [CLI](/compendium/reference/cli/) and [API](/compendium/reference/api/) references.
+	</Card>
+	<Card title="Any OpenAI-compatible model" icon="setting">
+		Use any provider that speaks the OpenAI API: a LiteLLM proxy, OpenAI, or a local Ollama.
+		The API key lives in your OS keychain. See [Configuration](/compendium/reference/configuration/).
+	</Card>
+</CardGrid>
