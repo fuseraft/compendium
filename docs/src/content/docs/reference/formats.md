@@ -13,6 +13,8 @@ read.
 | `.md` | Markdown | file | the frontmatter `title`, else the file name | |
 | `.pdf` | PDF | file | file name | |
 | `.docx` | Word | file | file name | |
+| `.pptx` | PowerPoint | file | file name | `slide_count` |
+| `.html`, `.htm` | Web page | file | the page's `<title>`, else the file name | |
 | `.json` | JSON | element of a top-level array, otherwise file | its `title`, `name` or `id`, else the file name | the object's scalar values |
 | `.xml` | XML | child element, when the root holds repeated children of one name; otherwise file | its `title`, `name` or `id` child, else the file name | the element's attributes and simple children |
 | `.csv` | CSV | row, or integration for a [data map](/compendium/guides/data-maps/) | the `Name` or `Title` column | the row's columns |
@@ -23,9 +25,21 @@ read.
 | `.drawio` | draw.io | diagram page | page name | `shape_count`, `connector_count` |
 | `.vsdx` | Visio | page | page name | `shape_count`, `connector_count` |
 | `.archimate` | Archi model | ArchiMate element | element name | `archimate_type`, `layer`, `relationship_count` |
+| `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp` | Image | file | file name | `image_format`, `width`, `height`, and `described_by` when described |
 
 ## Notes
 
+- **Word** documents give their paragraphs in order, and their tables as markdown tables with
+  the first row as the header.
+- **PowerPoint** decks give each slide, in the order the deck shows them, under a
+  `## Slide 3: <title>` heading, followed by its speaker notes.
+- **Web pages** give their readable text: headings, paragraphs, lists, code, and tables as
+  markdown tables. Scripts,
+  styles and the page's `<nav>` and `<footer>` are left out.
+- **Images** are recognized by their contents, so a file named `.png` that isn't an image fails.
+  On its own, ingestion records the format and size, and the concept has no description. With
+  [image descriptions](/compendium/guides/ingestion/#describing-images) on, the model's
+  description becomes the concept's text.
 - **CSV** files are split on commas only; a file using semicolons or tabs reads as one column.
   Quoted fields can hold commas, line breaks and doubled quotes (`""`). A short row's missing
   fields are empty, and a stray quote in an unquoted field is kept as text. A quoted field that's

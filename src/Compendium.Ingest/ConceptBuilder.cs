@@ -63,7 +63,12 @@ public static class ConceptBuilder
 
     private static string Summarize(string text)
     {
-        var clean = Regex.Replace(text, @"\s+", " ").Trim();
+        // The description is plain text: drop heading markers and table rules, and turn table pipes into commas.
+        var plain = Regex.Replace(text, @"(?m)^[ \t]*#{1,6}[ \t]+", "");
+        plain = Regex.Replace(plain, @"(?m)^[ \t]*\|?([ \t]*:?-{3,}:?[ \t]*\|)+[ \t]*$", "");
+        plain = Regex.Replace(plain, @"(?m)^[ \t]*\|[ \t]*|[ \t]*\|[ \t]*$", "");
+        plain = Regex.Replace(plain, @"[ \t]+\|[ \t]+", ", ");
+        var clean = Regex.Replace(plain, @"\s+", " ").Trim();
         if (clean.Length <= 240)
         {
             return clean;

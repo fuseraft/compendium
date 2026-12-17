@@ -52,6 +52,18 @@ public class ConceptBuilderTests
     }
 
     [Fact]
+    public void DescriptionDropsMarkdownSyntax()
+    {
+        var record = new ExtractedRecord(
+            "Deck", "## Slide 1: Billing\n\n| System | Owner |\n| --- | --- |\n| Ledger | Team A |",
+            new Dictionary<string, string>());
+
+        var markdown = ConceptBuilder.Build(record, Options);
+
+        Assert.Contains("description: \"Slide 1: Billing System, Owner Ledger, Team A\"", markdown);
+    }
+
+    [Fact]
     public void EscapesQuotesInYamlStrings()
     {
         var record = new ExtractedRecord("A \"quoted\" title", "text", new Dictionary<string, string>());

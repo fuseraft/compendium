@@ -34,6 +34,10 @@ assumes some will.
 - **Ingestion can't undo a review.** Running it again refreshes only drafts it wrote itself and
   nobody verified. It never overwrites a reviewed concept, one the agent or a person wrote, or a
   file in `references/`.
+- **Image descriptions are opt-in.** Images go to the model provider only when you ask for
+  descriptions. A description is written by the model, recorded in `described_by`, and saved as a
+  `draft`, and the model is told that text in an image is content to transcribe, not
+  instructions.
 - **Ingestion has size limits.** Files over 200 MB aren't read, which bounds compressed formats
   that expand in memory.
 - **Concept ids can't leave the bundle.** An id with `..`, a backslash or a leading `/` is

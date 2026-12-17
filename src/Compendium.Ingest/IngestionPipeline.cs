@@ -35,8 +35,13 @@ public sealed class IngestionPipeline
     // file pulled in from an untrusted connector source.
     private const long MaxFileSizeBytes = 200 * 1024 * 1024;
 
-    private static readonly Dictionary<string, (IDocumentExtractor Extractor, string Format)> ExtractorsByExtension =
-        new(StringComparer.OrdinalIgnoreCase)
+    private readonly Dictionary<string, (IDocumentExtractor Extractor, string Format)> ExtractorsByExtension;
+
+    /// <summary>A pipeline that describes images with <paramref name="imageDescriber"/>, or only records their format and size without one.</summary>
+    public IngestionPipeline(IImageDescriber? imageDescriber = null)
+    {
+        var images = new ImageExtractor(imageDescriber);
+        ExtractorsByExtension = new(StringComparer.OrdinalIgnoreCase)
         {
             [".txt"] = (new TxtExtractor(), "txt"),
             [".md"] = (new MarkdownExtractor(), "markdown"),
@@ -45,6 +50,9 @@ public sealed class IngestionPipeline
             [".csv"] = (new SmartCsvExtractor(), "csv"),
             [".pdf"] = (new PdfExtractor(), "pdf"),
             [".docx"] = (new DocxExtractor(), "docx"),
+            [".pptx"] = (new PptxExtractor(), "pptx"),
+            [".html"] = (new HtmlExtractor(), "html"),
+            [".htm"] = (new HtmlExtractor(), "html"),
             [".xlsx"] = (new SmartXlsxExtractor(), "xlsx"),
             [".eml"] = (new EmlExtractor(), "eml"),
             [".msg"] = (new MsgExtractor(), "msg"),
@@ -52,7 +60,13 @@ public sealed class IngestionPipeline
             [".drawio"] = (new DrawioExtractor(), "drawio"),
             [".vsdx"] = (new VsdxExtractor(), "vsdx"),
             [".archimate"] = (new ArchimateExtractor(), "archimate"),
+            [".png"] = (images, "image"),
+            [".jpg"] = (images, "image"),
+            [".jpeg"] = (images, "image"),
+            [".gif"] = (images, "image"),
+            [".webp"] = (images, "image"),
         };
+    }
 
     private const string Actor = "process:compendium-ingest/0.1";
 

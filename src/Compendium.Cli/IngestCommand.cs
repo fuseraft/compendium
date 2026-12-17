@@ -1,3 +1,4 @@
+using Compendium.Agent;
 using Compendium.Ingest;
 
 namespace Compendium.Cli;
@@ -12,7 +13,7 @@ public static class IngestCommand
 
         if (source is null || bundle is null)
         {
-            Console.WriteLine("Usage: compendium ingest --source <file-or-dir> --bundle <path> [--type <ConceptType>]");
+            Console.WriteLine("Usage: compendium ingest --source <file-or-dir> --bundle <path> [--type <ConceptType>] [--describe-images]");
             return Task.FromResult(1);
         }
 
@@ -22,7 +23,20 @@ public static class IngestCommand
             return Task.FromResult(1);
         }
 
-        var pipeline = new IngestionPipeline();
+        IImageDescriber? describer = null;
+        if (args.Contains("--describe-images"))
+        {
+            var settings = AgentSettings.TryLoad();
+            if (settings is null)
+            {
+                Console.WriteLine("--describe-images needs a model. Run `compendium init` first.");
+                return Task.FromResult(1);
+            }
+
+            describer = new ModelImageDescriber(settings);
+        }
+
+        var pipeline = new IngestionPipeline(describer);
         var result = pipeline.Ingest(source, bundle, type);
 
         Console.WriteLine(
