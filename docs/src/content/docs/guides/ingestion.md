@@ -9,13 +9,14 @@ diagram element it finds. It doesn't call a model: what it writes comes from the
 ## From the CLI
 
 ```bash
-compendium ingest --source <file-or-dir> --bundle <path> [--type <ConceptType>]
+compendium ingest --source <file-or-dir> --bundle <path> [--type <ConceptType>] [--describe-images]
 ```
 
 - `--source` is a file, or a directory that's read recursively.
 - `--bundle` is the bundle to write into.
 - `--type` is the concept type for everything this run writes. It defaults to `Document`, so
   concepts land in `documents/`; `--type System` puts them in `systems/`.
+- `--describe-images` has the model describe each image. See [Describing images](#describing-images).
 
 ```text
 $ compendium ingest --source ~/exports/wiki --bundle my-catalog
@@ -90,7 +91,29 @@ concept type (one the bundle already has, or a new one), then one of:
 - **Local Directory**: a directory on the machine running the Web UI.
 - **Repository Integration**: let the agent study a git repository. See below.
 
+For uploads and directories, **Describe images with the model** does what `--describe-images`
+does. It needs a model configured in **Settings**.
+
 The result lists any concepts it kept unchanged. Then use **Reload Bundle to See New Concepts**.
+
+## Describing images
+
+An image has no text to extract, so on its own ingestion only records its format and size. To
+make images searchable, have the [configured model](/compendium/reference/configuration/)
+describe them: `--describe-images` on the CLI, or **Describe images with the model** on the Ingest
+page. The model is asked what the image is, what it shows (a diagram's components and how they
+connect, a chart's axes and trends, what's on a screenshot) and for any text in it, transcribed
+exactly.
+
+- Each image is sent to your model provider. Leave descriptions off for images that mustn't
+  leave your network.
+- The model needs to accept images. Images over 5 MB aren't sent; their concepts say so.
+- The concept records who described it in `described_by` (for example `model:gpt-5`), and is a
+  `draft` like everything ingestion writes, so a person checks the description before anyone
+  relies on it.
+- If the model can't be reached, the images are reported as failed and the run carries on with
+  everything else; once one image fails that way, the rest aren't sent. Running ingestion again
+  describes them.
 
 ## Repository analysis
 

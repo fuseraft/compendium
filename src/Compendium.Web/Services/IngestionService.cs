@@ -23,12 +23,14 @@ public class IngestionService
         return filePath;
     }
 
-    public IngestionResult IngestFiles(IEnumerable<string> filePaths, string bundleRoot, string conceptType) =>
-        new IngestionPipeline().Ingest(filePaths.ToList(), bundleRoot, conceptType);
+    public IngestionResult IngestFiles(
+        IEnumerable<string> filePaths, string bundleRoot, string conceptType, IImageDescriber? imageDescriber = null) =>
+        new IngestionPipeline(imageDescriber).Ingest(filePaths.ToList(), bundleRoot, conceptType);
 
-    public IngestionResult IngestDirectory(string directoryPath, string bundleRoot, string conceptType)
+    public IngestionResult IngestDirectory(
+        string directoryPath, string bundleRoot, string conceptType, IImageDescriber? imageDescriber = null)
     {
-        var pipeline = new IngestionPipeline();
+        var pipeline = new IngestionPipeline(imageDescriber);
         return pipeline.Ingest(directoryPath, bundleRoot, conceptType);
     }
 
@@ -49,16 +51,5 @@ public class IngestionService
         {
             // Best effort cleanup
         }
-    }
-
-    public IEnumerable<string> GetSupportedExtensions()
-    {
-        return new[]
-        {
-            ".txt", ".md", ".json", ".xml", ".csv",
-            ".pdf", ".docx", ".xlsx",
-            ".eml", ".msg", ".ost",
-            ".drawio", ".vsdx", ".archimate"
-        };
     }
 }

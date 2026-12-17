@@ -6,7 +6,7 @@ description: Every compendium command and option.
 ```text
 compendium init
 compendium new <path>
-compendium ingest --source <file-or-dir> --bundle <path> [--type <ConceptType>]
+compendium ingest --source <file-or-dir> --bundle <path> [--type <ConceptType>] [--describe-images]
 compendium chat [--bundle <path>] [--allow-write]
 compendium list --bundle <path> [--type <type>] [--status <status>] [--tag <tag>] [--format text|json]
 compendium --version
@@ -48,6 +48,7 @@ compendium ingest --source ~/exports/wiki --bundle my-catalog --type Document
 | `--source` | A file, or a directory read recursively. Required. |
 | `--bundle` | The bundle to write into. Required. |
 | `--type` | The concept type for every concept this run writes. Default `Document`. |
+| `--describe-images` | Have the [configured model](/compendium/reference/configuration/) describe each image. Each image is sent to your model provider. See [Describing images](/compendium/guides/ingestion/#describing-images). |
 
 Prints how many files it processed and concepts it created or refreshed, then any existing
 concepts it kept unchanged and any skipped or failed files. Running it again refreshes only

@@ -208,6 +208,33 @@ public class IngestionPipelineTests
         }
     }
 
+    [Fact]
+    public void IngestsNewDocumentAndImageTypes()
+    {
+        var sourceDir = CreateTempDir();
+        var bundleDir = CreateTempDir();
+        try
+        {
+            File.WriteAllText(Path.Combine(sourceDir, "page.html"), "<title>Runbook</title><p>Steps.</p>");
+            File.WriteAllBytes(Path.Combine(sourceDir, "arch.png"), Extractors.ImageExtractorTests.Png(40, 30));
+
+            var result = new IngestionPipeline().Ingest(sourceDir, bundleDir);
+
+            Assert.Equal(2, result.ConceptsCreated);
+            Assert.Empty(result.SkippedFiles);
+            var image = File.ReadAllText(Path.Combine(bundleDir, "documents", "arch.md"));
+            Assert.Contains("tags: [imported, image]", image);
+            Assert.Contains("resource: /references/arch.png", image);
+            Assert.Contains("width: \"40\"", image);
+            Assert.True(File.Exists(Path.Combine(bundleDir, "documents", "runbook.md")));
+        }
+        finally
+        {
+            Directory.Delete(sourceDir, recursive: true);
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
+
     private static string CreateTempDir()
     {
         var path = Path.Combine(Path.GetTempPath(), "compendium-ingest-tests-" + Guid.NewGuid());

@@ -244,6 +244,26 @@
                             }
                         </div>
 
+                        @if (ingestMode is "files" or "directory")
+                        {
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" id="describeImages"
+                                       @bind="describeImages"
+                                       disabled="@(isProcessing || !LlmConfigService.IsConfigured)" />
+                                <label class="form-check-label" for="describeImages">Describe images with the model</label>
+                                <div class="form-text">
+                                    @if (LlmConfigService.IsConfigured)
+                                    {
+                                        <span>Each image is sent to your model provider, and its description becomes the concept's text. Without this, an image's concept only records its format and size.</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Needs a model: configure one in <a href="settings">Settings</a>.</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+
                         @if (ingestMode == "files" && selectedFiles.Count > 0)
                         {
                             <div class="mb-3">
@@ -326,6 +346,8 @@
                                     <li>.md</li>
                                     <li>.pdf</li>
                                     <li>.docx</li>
+                                    <li>.pptx</li>
+                                    <li>.html, .htm</li>
                                 </ul>
 
                                 <h6 class="small">Data</h6>
@@ -350,6 +372,12 @@
                                     <li>.vsdx</li>
                                     <li>.archimate</li>
                                 </ul>
+
+                                <h6 class="small">Images</h6>
+                                <ul class="small mb-2">
+                                    <li>.png, .jpg, .jpeg</li>
+                                    <li>.gif, .webp</li>
+                                </ul>
                             </div>
                         </div>
                     </div>
@@ -361,6 +389,17 @@
 
 @code {
     private string ingestMode = "files";
+    private bool describeImages;
+
+    private Compendium.Ingest.IImageDescriber? ImageDescriber() =>
+        describeImages && LlmConfigService.IsConfigured
+            ? new Compendium.Agent.ModelImageDescriber(new Compendium.Agent.AgentSettings
+            {
+                BaseUrl = LlmConfigService.BaseUrl!,
+                ApiKey = LlmConfigService.ApiKey!,
+                Model = LlmConfigService.ModelName!
+            })
+            : null;
     private string conceptType = "Document";
     private string customConceptType = "";
     private bool showCustomTypeInput = false;
@@ -460,7 +499,7 @@
             }
             else if (ingestMode == "directory")
             {
-                ProcessDirectory();
+                await ProcessDirectory();
             }
             else if (ingestMode == "repository")
             {
@@ -506,7 +545,8 @@
             }
 
             // Run ingestion
-            ingestionResult = IngestionService.IngestFiles(uploadedPaths, BundleService.BundlePath, conceptType);
+            var (bundle, type, describer) = (BundleService.BundlePath, conceptType, ImageDescriber());
+            ingestionResult = await Task.Run(() => IngestionService.IngestFiles(uploadedPaths, bundle, type, describer));
         }
         finally
         {
@@ -518,7 +558,7 @@
         }
     }
 
-    private void ProcessDirectory()
+    private async Task ProcessDirectory()
     {
         if (string.IsNullOrWhiteSpace(directoryPath) || BundleService.BundlePath == null)
             return;
@@ -531,7 +571,9 @@
 
         try
         {
-            ingestionResult = IngestionService.IngestDirectory(directoryPath, BundleService.BundlePath, conceptType);
+            // Off the render thread: describing images waits on the model for each one.
+            var (path, bundle, type, describer) = (directoryPath, BundleService.BundlePath, conceptType, ImageDescriber());
+            ingestionResult = await Task.Run(() => IngestionService.IngestDirectory(path, bundle, type, describer));
         }
         catch (Exception ex)
         {
