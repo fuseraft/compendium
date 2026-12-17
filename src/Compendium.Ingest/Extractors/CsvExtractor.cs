@@ -1,6 +1,3 @@
-using System.Globalization;
-using CsvHelper;
-
 namespace Compendium.Ingest.Extractors;
 
 // One record per row — CsvHelper (not a hand-rolled split) so embedded
@@ -11,21 +8,19 @@ public sealed class CsvExtractor : IDocumentExtractor
 
     public IReadOnlyList<ExtractedRecord> Extract(string filePath)
     {
-        using var reader = new StreamReader(filePath);
-        using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
-
-        csv.Read();
-        csv.ReadHeader();
-        var headers = csv.HeaderRecord ?? [];
+        using var csv = CsvFile.Open(filePath);
+        var headers = csv.Headers;
 
         var records = new List<ExtractedRecord>();
         var rowNumber = 1;
         while (csv.Read())
         {
+            // By position, so a repeated header keeps its own value; a short row's missing fields are empty.
+            var values = headers.Select((_, i) => csv.GetStringOrNull(i) ?? "").ToArray();
             var metadata = new Dictionary<string, string>();
-            foreach (var header in headers)
+            for (var i = 0; i < headers.Count; i++)
             {
-                metadata[header] = csv.GetField(header) ?? "";
+                metadata.TryAdd(headers[i], values[i]);
             }
 
             var title = TitleHeaders
@@ -33,7 +28,7 @@ public sealed class CsvExtractor : IDocumentExtractor
                 .FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))
                 ?? $"{Path.GetFileNameWithoutExtension(filePath)} row {rowNumber}";
 
-            var text = string.Join("\n", headers.Select(h => $"{h}: {metadata[h]}"));
+            var text = string.Join("\n", headers.Select((h, i) => $"{h}: {values[i]}"));
             records.Add(new ExtractedRecord(title, text, metadata));
             rowNumber++;
         }
