@@ -30,6 +30,7 @@ Then open <http://localhost:5050>. It's meant for the person running it. Read
 | **Home** | The loaded bundle's concepts. Filter them by type, or search: results come best match first, each with the passage that matched (see [how search ranks](/compendium/guides/chat/#how-search-ranks)). Stale concepts are marked. Open one to read it: the concept page shows its trust tier, a warning once it's stale, the concepts that link to it, and its [comments](/compendium/guides/review/#comments-and-corrections). |
 | **Chat** | Ask the agent about the bundle. Read-only. Each answer lists the concepts the agent read, with their trust. See [Chat](/compendium/guides/chat/). |
 | **Ingest** | Upload files, ingest a local directory, or have the agent analyze a git repository. See [Ingestion](/compendium/guides/ingestion/#from-the-web-ui). |
+| **Reports** | For a bundle's curators: how its concepts are used, and which may need attention. See [Usage and content health](#usage-and-content-health). |
 | **Saved** | Your bookmarks in the bundle, in folders. Save a concept from its page; with sign-in on, share a folder with colleagues. See [Bookmarks](#bookmarks). |
 | **Submissions** | Contributors submit text, files or a form, and follow what reviewers decided; reviewers decide on each item. See [Submissions](/compendium/guides/submissions/). |
 | **Review** | Approve or delete drafts, and see the bundle's open comments, corrections and review requests. See [Review](/compendium/guides/review/). |
@@ -93,6 +94,27 @@ work in it.
 With sign-in on, you can share a folder: list the user names it's for. Each of them sees it under
 **Shared with you**, read-only, but only in that bundle, so only if they can read it; anyone else
 named sees nothing. Sharing is in the [audit log](/compendium/guides/sign-in/#the-audit-log).
+
+### Usage and content health
+
+Added in v0.3.0. **Reports** shows a bundle's curators, for this month or the last 3, 6 or 12:
+
+- **Searches**, and how many found nothing. With `Compendium:Usage:KeepSearchText` set to `true`, it
+  also lists what people searched for and didn't find, which is often the best guide to what to write
+  next.
+- **For each concept**, counted apart: views by people in the web UI, reads through the API (scripts,
+  tools, other assistants), reads by the chat assistant while answering, citations in its answers, and
+  how many people have it bookmarked.
+- **What may need attention**: past its review date, a draft waiting for review, stable but never
+  verified, open comments and suggested corrections, links to concept files that don't exist, and not
+  used at all in the period.
+
+Nothing records who read or searched what: the server keeps counts per bundle and month under
+`Compendium:DataPath`, and search text only when you turn it on. Set `Compendium:Usage:Enabled` to
+`false` to count nothing; the report then shows content health alone.
+
+A concept nobody used isn't necessarily out of date: some knowledge is needed rarely and matters when
+it is. The report says so, and leaves the decision to the curator.
 
 ### Releasing to a lower level
 

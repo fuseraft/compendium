@@ -74,6 +74,24 @@ public sealed class BookmarkStore(string? root)
         }
     }
 
+    /// <summary>How many people have each concept in a bundle in at least one of their folders.</summary>
+    public IReadOnlyDictionary<string, int> PeopleSaving(BundleEntry bundle)
+    {
+        var folder = BundleFolder(bundle);
+        if (folder is null || !Directory.Exists(folder))
+        {
+            return new Dictionary<string, int>();
+        }
+
+        lock (_gate)
+        {
+            return Directory.EnumerateFiles(folder, "*.json")
+                .SelectMany(file => ReadFile(file).SelectMany(f => f.Items).Select(i => i.Concept).Distinct(StringComparer.Ordinal))
+                .GroupBy(id => id, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        }
+    }
+
     /// <summary>The folders, of the user's own, that hold the concept.</summary>
     public IReadOnlyList<string> FoldersHolding(BundleEntry bundle, string actor, string concept) =>
         [.. Folders(bundle, actor).Where(f => f.Items.Any(i => i.Concept == concept)).Select(f => f.Id)];

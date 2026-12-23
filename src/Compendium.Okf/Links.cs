@@ -68,6 +68,22 @@ public static partial class Links
         return result;
     }
 
+    /// <summary>Links to another concept's file that don't lead to one: tolerated by OKF, but worth a curator's look.</summary>
+    public static IReadOnlyList<string> BrokenLinks(Bundle bundle, string conceptId)
+    {
+        if (!bundle.Concepts.TryGetValue(conceptId, out var concept))
+        {
+            return [];
+        }
+
+        return [.. LinkPattern().Matches(concept.Body)
+            .Select(m => m.Groups[1].Value.Trim())
+            .Where(href => !href.Contains("://", StringComparison.Ordinal) && !href.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase)
+                && href.Split('#')[0].EndsWith(".md", StringComparison.OrdinalIgnoreCase)
+                && ResolveLink(bundle, conceptId, href) is null)
+            .Distinct(StringComparer.Ordinal)];
+    }
+
     private static readonly ConditionalWeakTable<Bundle, Dictionary<string, List<string>>> IncomingCache = new();
 
     /// <summary>The concepts that link to this one, so a reader can follow links in both directions.</summary>
