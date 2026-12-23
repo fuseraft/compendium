@@ -86,17 +86,11 @@ public class ConceptsController : ControllerBase
         var take = limit is null or < 1 ? DefaultSearchLimit : limit.Value;
         var query = q.Trim();
 
-        var matches = loaded.Concepts.Values
-            .Where(c =>
-                c.Body.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                c.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                c.Description.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .Where(c => type is null || string.Equals(c.Type, type, StringComparison.OrdinalIgnoreCase))
-            .Where(c => tag is null || ConceptApiMapper.ReadTags(c.Frontmatter)
-                .Any(t => string.Equals(t, tag, StringComparison.OrdinalIgnoreCase)))
-            .OrderBy(c => c.Id, StringComparer.Ordinal)
-            .Take(take)
-            .Select(c => ConceptApiMapper.ToSearchResult(c, query))
+        var now = DateTimeOffset.UtcNow;
+        var matches = ConceptSearch.Search(loaded, query, now, Math.Min(take, 100), c =>
+                (type is null || string.Equals(c.Type, type, StringComparison.OrdinalIgnoreCase)) &&
+                (tag is null || ConceptApiMapper.ReadTags(c.Frontmatter).Any(t => string.Equals(t, tag, StringComparison.OrdinalIgnoreCase))))
+            .Select(h => ConceptApiMapper.ToSearchResult(h, now))
             .ToList();
 
         Audit("search", entry, detail: query);

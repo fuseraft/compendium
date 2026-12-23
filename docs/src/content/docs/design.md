@@ -52,6 +52,15 @@ an extractor can't do, which is reading a code repository.
 Its file tools are confined to the bundle (and a repository you hand it), because the documents
 it reads may try to steer it. See [Security](/compendium/security/).
 
+**Retrieval reads the bundle the way OKF intends, with no vectors.** The agent finds content
+with ranked keyword search over the fields OKF defines, the folders' `index.md` files (OKF's
+progressive disclosure), and the links between concepts in both directions, and it weighs OKF's
+trust signals: `status`, the trust tier from `verified`, and `stale_after`. There are no
+embeddings and no vector store. An embedding is a second copy of the content, in a form nobody
+can read or review, that has to be protected like the original, kept in step with every edit and
+deleted with it. Keyword search is explainable (every result says which words matched), works
+offline, and can't leak one bundle's content into another's results.
+
 **Any OpenAI-compatible model.** Compendium talks the OpenAI chat API to whatever base URL you
 give it, so a LiteLLM proxy in front of your organization's models, OpenAI, or a local Ollama
 all work.
@@ -60,5 +69,4 @@ all work.
 
 The aim is to connect to where an organization's documents already live. Today Compendium reads
 files, so knowledge in SharePoint, Confluence or a wiki gets in through an export or a synced
-folder. There are no connectors that read those systems directly, no incremental sync, and no
-check of OKF's `stale_after` field yet.
+folder. There are no connectors that read those systems directly, and no incremental sync.

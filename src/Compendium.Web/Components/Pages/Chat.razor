@@ -1,6 +1,7 @@
 @page "/chat"
 @rendermode InteractiveServer
 @using Compendium.Agent
+@using Compendium.Okf
 @using Microsoft.Extensions.AI
 @using Markdig
 @using Microsoft.JSInterop
@@ -93,6 +94,27 @@
                                             else
                                             {
                                                 @((MarkupString)RenderMarkdown(msg.Text))
+                                                @if (msg.SourceList is { Count: 0 })
+                                                {
+                                                    <div class="chat-sources border-top mt-2 pt-2 small text-muted">
+                                                        The agent didn't open any concept for this answer. Check it against the bundle before relying on it.
+                                                    </div>
+                                                }
+                                                else if (msg.Sources.Count > 0)
+                                                {
+                                                    <div class="chat-sources border-top mt-2 pt-2 small">
+                                                        <div class="text-muted mb-1">Sources the agent read</div>
+                                                        <ul class="list-unstyled mb-0">
+                                                            @foreach (var source in msg.Sources)
+                                                            {
+                                                                <li>
+                                                                    <a href="/concept/@Uri.EscapeDataString(source.Id)" class="text-decoration-none">@source.Title</a>
+                                                                    <span class="text-muted">· @source.Trust</span>
+                                                                </li>
+                                                            }
+                                                        </ul>
+                                                    </div>
+                                                }
                                             }
                                         </div>
                                     </div>
@@ -140,6 +162,7 @@
     private bool preventKeyDefault = false;
     private Microsoft.Agents.AI.AIAgent? agent;
     private Microsoft.Agents.AI.AgentSession? session;
+    private CompendiumTools? tools;
 
     protected override async Task OnInitializedAsync()
     {
@@ -155,7 +178,7 @@
                 ApiKey = LlmConfigService.ApiKey!,
                 Model = LlmConfigService.ModelName!
             };
-            var tools = new CompendiumTools(BundleService.CurrentBundle);
+            tools = new CompendiumTools(BundleService.CurrentBundle);
             agent = CompendiumAgentFactory.Create(settings, tools, allowWrite: false);
             session = await agent.CreateSessionAsync();
         }
@@ -176,8 +199,9 @@
 
         try
         {
+            tools?.ResetSources();
             var response = await agent.RunAsync(question, session);
-            messages.Add(new ChatMessage("assistant", response.Text));
+            messages.Add(new ChatMessage("assistant", response.Text, Sources(response.Text)));
         }
         catch (Exception ex)
         {
@@ -240,6 +264,16 @@
             transcript.AppendLine();
             transcript.AppendLine(msg.Text);
             transcript.AppendLine();
+            if (msg.Sources.Count > 0)
+            {
+                transcript.AppendLine("Sources the agent read:");
+                foreach (var source in msg.Sources)
+                {
+                    transcript.AppendLine($"- {source.Title} (`{source.Id}`, {source.Trust})");
+                }
+
+                transcript.AppendLine();
+            }
         }
 
         var content = transcript.ToString();
@@ -262,5 +296,26 @@
         StateHasChanged();
     }
 
-    private record ChatMessage(string Role, string Text);
+    // The concepts the agent read for this answer, the ones it cites first. They come from its tool calls, not its text.
+    private IReadOnlyList<ChatSource> Sources(string answer)
+    {
+        if (tools is null || BundleService.CurrentBundle is not { } bundle)
+        {
+            return [];
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        return tools.SourcesRead
+            .Where(bundle.Concepts.ContainsKey)
+            .OrderBy(id => answer.Contains(id, StringComparison.Ordinal) ? 0 : 1)
+            .Select(id => new ChatSource(id, bundle.Concepts[id].Title, ConceptTrust.Describe(bundle.Concepts[id], now)))
+            .ToList();
+    }
+
+    private record ChatSource(string Id, string Title, string Trust);
+
+    private record ChatMessage(string Role, string Text, IReadOnlyList<ChatSource>? SourceList = null)
+    {
+        public IReadOnlyList<ChatSource> Sources => SourceList ?? [];
+    }
 }

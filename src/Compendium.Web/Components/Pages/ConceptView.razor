@@ -32,8 +32,16 @@
             <div>
                 <span class="badge bg-primary fs-6">@concept.Type</span>
                 <span class="badge @GetStatusBadgeClass(concept.Status) fs-6 ms-2">@concept.Status</span>
+                <span class="badge bg-light text-dark border fs-6 ms-2" title="Trust tier, from who verified this concept">@ConceptTrust.Label(ConceptTrust.Tier(concept))</span>
             </div>
         </div>
+
+        @if (ConceptTrust.IsStale(concept, DateTimeOffset.UtcNow))
+        {
+            <div class="alert alert-warning">
+                This concept may be out of date: it was due for review by @ConceptTrust.StaleAfter(concept)!.Value.ToString("yyyy-MM-dd").
+            </div>
+        }
 
         @if (concept.Frontmatter.TryGetValue("tags", out var tagsObj) && tagsObj is System.Collections.IEnumerable tags)
         {
@@ -50,6 +58,26 @@
                 @((MarkupString)RenderMarkdown(concept.Body))
             </div>
         </div>
+
+        var linkedFrom = Links.Backlinks(BundleService.CurrentBundle!, concept.Id);
+        @if (linkedFrom.Count > 0)
+        {
+            <div class="card mb-4">
+                <div class="card-header">
+                    <h5 class="mb-0">Linked from</h5>
+                </div>
+                <ul class="list-group list-group-flush">
+                    @foreach (var fromId in linkedFrom)
+                    {
+                        var from = BundleService.CurrentBundle!.Concepts[fromId];
+                        <li class="list-group-item">
+                            <a href="/concept/@Uri.EscapeDataString(fromId)" class="text-decoration-none">@from.Title</a>
+                            <span class="text-muted small ms-2">@from.Description</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
 
         @if (concept.Frontmatter.TryGetValue("sources", out var sourcesObj) && sourcesObj != null)
         {

@@ -3,9 +3,15 @@ title: Chat
 description: Ask the Compendium agent about a bundle from the CLI or the Web UI, and decide whether it may write.
 ---
 
-The Compendium agent answers questions from a bundle. It looks concepts up with its tools, grounds
-its answer in them, and cites the ids it used. When the bundle doesn't cover something, it says so
-instead of guessing.
+The Compendium agent answers questions from a bundle. It finds concepts the way a person reads a
+bundle: it searches, browses the folders' indexes, reads the concepts, and follows their links.
+It grounds its answer in what it read and cites the ids. When the bundle doesn't cover something,
+it says so instead of guessing.
+
+Every answer lists the concepts the agent read, with their trust (`stable, human-reviewed`,
+`draft, unverified` and so on). The list comes from what the agent actually opened, not from what
+it claims, and it can only ever contain concepts from the bundle you're working in, which you
+already have access to.
 
 You need a [configured model](/compendium/reference/configuration/).
 
@@ -23,7 +29,8 @@ Ask a question, or type 'exit' to quit.
 > What does the billing service depend on?
 ```
 
-The session remembers the conversation until you type `exit` or enter an empty line. Run from a
+After each answer the CLI prints the concepts it read. The session remembers the conversation
+until you type `exit` or enter an empty line. Run from a
 source checkout, `--bundle` defaults to the sample bundle in `catalog/sample`.
 
 ## From the Web UI
@@ -37,10 +44,11 @@ In every session the agent can:
 
 | Tool | What it does |
 |------|--------------|
+| `SearchConcepts` | Find concepts by words, best match first, each with its trust and the passage that matched. See [Search](#how-search-ranks). |
+| `ReadIndex` | Show what a folder holds, from its [`index.md`](/compendium/guides/bundles/#indexes) or built from its concepts. |
+| `ReadConcept` | Read a concept: its trust, the concepts it links to and the ones linking to it, then its frontmatter and body. |
 | `ListConcepts` | List concept ids, optionally of one type. |
 | `ListConceptTypes` | Read the types declared in the [bundle spec](/compendium/guides/bundles/#the-bundle-spec). |
-| `ReadConcept` | Read a concept's frontmatter and body. |
-| `SearchConcepts` | Find concepts whose title, description or body contains some text. |
 | `ReadFile`, `ListFiles`, `ReadDirectoryStructure` | Read files and folders inside the bundle, such as the originals in `references/`. |
 
 With `--allow-write` it can also:
@@ -52,10 +60,23 @@ With `--allow-write` it can also:
 | `AddLink` | Link one concept to another under a section heading. |
 | `FlagForReview` | Record in `log.md` that a concept needs a person to look at it, and why. |
 
+## How search ranks
+
+Search works on words, the same way for the agent, the Web UI's search box, `compendium search`
+and the API. It doesn't use embeddings or a vector index: the bundle's files stay the only copy of
+the content, and you can always see why a result matched.
+
+- A word in the title counts most, then tags, the id and description, then the body.
+- `invoice` also finds `invoices` and `invoicing`. Common words such as "what" and "the" are ignored.
+- A concept that matches more of your words ranks above one that matches fewer.
+- Trust moves results: human-reviewed concepts rise; drafts, stale and deprecated ones sink. None
+  are hidden.
+
 ## How much to trust an answer
 
 The agent tells you when it answers from a `draft` concept or one nobody has verified, since
-those came from an import or an agent and haven't been reviewed.
+those came from an import or an agent and haven't been reviewed, and when a concept is stale or
+deprecated. When concepts disagree, it prefers the human-reviewed one.
 
 Whatever the agent writes is saved as `draft` and attributed to `agent:compendium-agent/0.1`, and
 `log.md` records it. It can't mark anything `stable` or `verified`: only a person can, on the

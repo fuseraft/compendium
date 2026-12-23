@@ -141,6 +141,43 @@ public class ConceptsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task SearchConcepts_RanksAndReportsTrust()
+    {
+        using var doc = JsonDocument.Parse(await _client.GetStringAsync("/api/concepts/search?q=payment%20settles"));
+        var results = doc.RootElement.GetProperty("results");
+
+        Assert.Equal("integrations/billing-to-inventory", results[0].GetProperty("id").GetString());
+        Assert.Equal("stable", results[0].GetProperty("status").GetString());
+        Assert.Equal("unverified", results[0].GetProperty("trust").GetString());
+        Assert.False(results[0].GetProperty("stale").GetBoolean());
+        Assert.True(results[0].GetProperty("score").GetDouble() >= results[1].GetProperty("score").GetDouble());
+    }
+
+    [Fact]
+    public async Task SearchConcepts_SnippetEncodesConceptText()
+    {
+        File.WriteAllText(Path.Combine(_bundleRoot, "systems", "evil.md"),
+            "---\ntype: System\ntitle: Evil\ndescription: x\n---\n\nThe widget <script>alert(1)</script> lives here.\n");
+
+        using var doc = JsonDocument.Parse(await _client.GetStringAsync("/api/concepts/search?q=widget"));
+        var snippet = doc.RootElement.GetProperty("results")[0].GetProperty("snippet").GetString()!;
+
+        Assert.Contains("<mark>widget</mark>", snippet);
+        Assert.Contains("&lt;script&gt;", snippet);
+        Assert.DoesNotContain("<script>", snippet);
+    }
+
+    [Fact]
+    public async Task GetConcept_ListsLinkedFromAndTrust()
+    {
+        using var doc = JsonDocument.Parse(await _client.GetStringAsync("/api/concepts/systems/inventory-service"));
+        var root = doc.RootElement;
+
+        Assert.Contains(root.GetProperty("linkedFrom").EnumerateArray(), l => l.GetProperty("id").GetString() == "integrations/billing-to-inventory");
+        Assert.Equal("unverified", root.GetProperty("trust").GetString());
+    }
+
+    [Fact]
     public async Task SearchConcepts_MissingQ_Returns400()
     {
         var response = await _client.GetAsync("/api/concepts/search");

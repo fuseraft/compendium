@@ -14,7 +14,7 @@ Compendium, keep it in git, and review changes as diffs.
 
 ```text
 my-catalog/
-├── index.md                  what this bundle is about
+├── index.md                  what this bundle holds (see Indexes)
 ├── log.md                    every change, newest first
 ├── .compendium/config.json   the bundle spec (optional)
 ├── references/               copies of ingested source files
@@ -63,9 +63,10 @@ Once payment settles, Billing publishes an event consumed by
 | `title` | The display name. Defaults to the id. |
 | `description` | One sentence. Search and listings show it. |
 | `tags` | Free-form labels. Ingested concepts get `imported` and the source format, such as `pdf`; agent-written ones get `agent-authored`. |
-| `status` | `draft`, `stable` or `deprecated`. See [Status](#status). |
+| `status` | `draft`, `stable` or `deprecated`. A concept without one is `stable`, as OKF says. See [Status](#status). |
 | `generated` | Who last wrote the content, and when. |
-| `verified` | Who reviewed it and marked it `stable`, and when. |
+| `verified` | Who confirmed it, and when: one `{ by, at }` or a list of them. Approving adds an entry. |
+| `stale_after` | Optional. The date the content should be checked again; from then on it's shown as stale. |
 | `sources` | Where the content came from. Ingestion points `resource` at the copy in `references/`. |
 
 Ingestion can add more fields from the source, such as an email's `from` or a data map's
@@ -91,6 +92,20 @@ as `source_status`.
 
 Changing a concept's body, by any route, puts it back to `draft` and removes `verified`, since
 nobody has reviewed the new text. The agent can't set `stable` or `verified`. See [Review](/compendium/guides/review/).
+
+### Trust
+
+Compendium reads OKF's trust tiers from `verified`:
+
+- **unverified**: no `verified`.
+- **machine-confirmed**: verified only by processes or agents.
+- **human-reviewed**: verified by at least one `human:` actor, such as a person signed in to the
+  Web UI (see [Sign-in](/compendium/guides/sign-in/)).
+
+A concept is **stale** once its `stale_after` date has passed. Search, the agent, the concept page
+and the API show status, trust tier and staleness together, such as `stable, human-reviewed` or
+`draft, unverified, stale since 2026-09-01`. They are signals, not access control: a stale or
+deprecated concept still shows up, just lower in search results.
 
 ## Links
 
@@ -148,3 +163,23 @@ agent grows the catalog within them. It's a Compendium extension, not part of OK
 | `allow_new_types` | `closed` refuses agent-created concepts of an undeclared type. Any other value (`open` or `propose`, the default) lets the agent create one, and logs a **New type proposed** entry so you can add the type to the spec or re-type the concept. |
 
 A bundle without a spec, or whose spec declares no types, accepts any type.
+
+## Indexes
+
+OKF's `index.md` lets a person or an agent see what a folder holds before opening anything. Any
+folder can have one:
+
+```markdown
+# Core systems
+
+* [Billing Service](systems/billing-service.md) - Owns invoicing and payment collection.
+* [Legacy](systems/legacy/) - Systems being retired.
+```
+
+Compendium reads an `index.md` you write, and lists anything it leaves out under "Not listed in
+index.md", so an out-of-date index never hides a concept. A folder without one gets an index built
+from its concepts' titles and descriptions, grouped by type.
+
+`compendium index --bundle my-catalog --write` writes an `index.md` into every folder that has
+none, for other OKF tools to read. It marks those files as generated and rewrites them when the
+concepts change; an `index.md` you wrote is never touched. Delete the marker line to take one over.
