@@ -75,8 +75,9 @@
     private string searchQuery = "";
     private string selectedType = "";
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        await BundleService.InitializeAsync();
         if (BundleService.CurrentBundle != null)
         {
             allConcepts = BundleService.CurrentBundle.Concepts.Values

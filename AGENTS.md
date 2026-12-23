@@ -51,7 +51,9 @@ docs/                  Astro + Starlight site → fuseraft.ai/compendium (pages 
 
 **Bundles stay OKF.** A bundle must read correctly without Compendium. Compendium-only data lives in `.compendium/`.
 
-**The Web UI is single-user and local.** No auth exists. `AllowedHosts` defaults to loopback names (DNS-rebinding defense); don't widen the default.
+**The Web UI has no sign-in yet.** `AllowedHosts` defaults to loopback names (DNS-rebinding defense); don't widen the default.
+
+**A bundle is a security boundary.** The Web UI serves the bundles in `BundleCatalog` (`Compendium:Bundles`). Every page goes through the scoped `BundleService` and every API call through `BundleAccess`, which applies `IBundleAccessPolicy`; a bundle the user can't read answers exactly like one that doesn't exist. A page, chat or agent works in one bundle at a time. `BundleCatalog` refuses overlapping bundle folders (links resolved), and `BundleLoader` skips files that link out of the bundle. With `Compendium:AllowFolderAccess` off, nothing in the UI may take a server path. Reading or writing a bundle without going through these is a security bug.
 
 ---
 
@@ -76,6 +78,8 @@ docs/                  Astro + Starlight site → fuseraft.ai/compendium (pages 
 | A REST endpoint | `Compendium.Web.Tests`, `docs/.../reference/api.md` |
 | Frontmatter written by Compendium | `docs/.../guides/bundles.md` |
 | Security behavior | `.github/SECURITY.md`, `docs/.../security.md` |
+| A page that reads or writes a bundle | Use `BundleService` (call `InitializeAsync` first), never a path from the browser unless `AllowFolderAccess` |
+| A Web setting | `docs/.../reference/configuration.md` |
 | A NuGet package | Keep `Microsoft.Agents.AI*` and `OpenAI` in step (Dependabot groups them) |
 
 ---

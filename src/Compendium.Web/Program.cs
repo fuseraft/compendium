@@ -1,13 +1,16 @@
 using Compendium.Web.Components;
 using Compendium.Web.Services;
 using DotNetEnv;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Mvc;
 
 Env.Load();
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents();
+    .AddInteractiveServerComponents()
+    .RegisterPersistentService<BundleSelection>(RenderMode.InteractiveServer);
 
 builder.Services.AddControllers();
 
@@ -23,21 +26,19 @@ builder.Services.AddSingleton<LlmConfigService>(sp =>
     return service;
 });
 
-builder.Services.AddSingleton<BundleService>(sp =>
-{
-    var config = sp.GetRequiredService<IConfiguration>();
-    var bundlePath = config["Compendium:BundlePath"];
-    var service = new BundleService();
-    if (!string.IsNullOrEmpty(bundlePath) && Directory.Exists(bundlePath))
-    {
-        service.LoadBundle(bundlePath);
-    }
-    return service;
-});
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton(sp => BundleCatalog.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton<IBundleAccessPolicy, OpenAccessPolicy>();
+builder.Services.AddSingleton<BundleAccess>();
+builder.Services.AddScoped<BundleSelection>();
+builder.Services.AddScoped<BundleService>();
 
 builder.Services.AddSingleton<IngestionService>();
 
 var app = builder.Build();
+
+// A bad bundle list should stop the server now, not fail the first request.
+app.Services.GetRequiredService<BundleCatalog>();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -60,6 +61,24 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.MapControllers();
+
+// Every page reads the user's bundle from this cookie, and checks it against what they may read each time.
+app.MapPost("/bundles/select", ([FromForm] string id, HttpContext context, BundleAccess access) =>
+{
+    if (access.Find(context.User, id) is null)
+    {
+        return Results.NotFound();
+    }
+
+    context.Response.Cookies.Append(BundleService.CookieName, id, new CookieOptions
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Strict,
+        Secure = context.Request.IsHttps,
+        IsEssential = true,
+    });
+    return Results.Redirect("/");
+});
 
 app.Run();
 

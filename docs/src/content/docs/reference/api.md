@@ -1,16 +1,35 @@
 ---
 title: REST API
-description: Read, search and write concepts in the Web UI's loaded bundle over JSON.
+description: Read, search and write concepts in the Web UI's bundles over JSON.
 ---
 
-The [Web UI](/compendium/guides/web-ui/) serves a JSON API for the bundle it has loaded, under
-`/api/concepts`. The examples assume it listens on `http://localhost:5050`.
+The [Web UI](/compendium/guides/web-ui/) serves a JSON API for its bundles, under `/api/bundles`
+and `/api/concepts`. The examples assume it listens on `http://localhost:5050`.
 
 :::caution
 The API has no authentication: anyone who can reach it can change the bundle. See [Security](/compendium/security/).
 :::
 
 Concept ids contain slashes and go in the path as they are: `/api/concepts/systems/billing-service`.
+
+## Bundles
+
+```http
+GET /api/bundles
+```
+
+Lists the bundles you can use, with the `id` to pass to the other calls:
+
+```json
+[
+  { "id": "engineering", "name": "Engineering", "marking": null, "conceptCount": 412 },
+  { "id": "hr-cui", "name": "HR", "marking": "CUI", "conceptCount": 87 }
+]
+```
+
+Every `/api/concepts` call takes a `bundle` parameter, for example
+`GET /api/concepts?bundle=hr-cui&type=System`. You can leave it out when the server has only one
+bundle. A bundle you can't use gets the same `404` as one that doesn't exist.
 
 ## List concepts
 
@@ -153,8 +172,8 @@ Errors are JSON with an `error`, and sometimes the concept `id` or `details`:
 
 | Status | When |
 |--------|------|
-| `400` | A required field is missing, a value is invalid, or no bundle is loaded. |
-| `404` | The concept doesn't exist. |
+| `400` | A required field is missing, a value is invalid, no bundle is loaded, or the server has several bundles and the call didn't name one. |
+| `404` | The concept or the bundle doesn't exist, or you can't use that bundle. |
 | `409` | Creating a concept whose id is taken. |
 
 Every write is attributed to `process:compendium-api/0.1` and recorded in `log.md`.

@@ -1,0 +1,11 @@
+@inject Services.BundleService BundleService
+
+@* The bundle's handling marking (CUI, for instance), at the top of every page that shows its content. *@
+@if (BundleService.Current?.Marking is { } marking)
+{
+    <div class="bundle-marking" role="note">@marking</div>
+}
+
+@code {
+    protected override async Task OnInitializedAsync() => await BundleService.InitializeAsync();
+}

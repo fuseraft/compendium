@@ -116,8 +116,9 @@
     private string? statusMessage = null;
     private bool statusSuccess = false;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        await BundleService.InitializeAsync();
         if (BundleService.CurrentBundle != null && ConceptId != null)
         {
             BundleService.CurrentBundle.Concepts.TryGetValue(ConceptId, out concept);

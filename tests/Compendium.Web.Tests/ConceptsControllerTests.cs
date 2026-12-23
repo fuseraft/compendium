@@ -34,11 +34,6 @@ public class ConceptsControllerTests : IDisposable
                 builder.UseSetting("Urls", "http://127.0.0.1");
             });
 
-        // BundleService is constructed at host build time from configuration.
-        // Ensure the temp bundle is loaded even if settings timing differs.
-        var bundleService = _factory.Services.GetRequiredService<BundleService>();
-        bundleService.LoadBundle(_bundleRoot);
-
         _client = _factory.CreateClient();
     }
 
@@ -329,9 +324,6 @@ public class ConceptsControllerTests : IDisposable
             {
                 builder.UseSetting("Compendium:BundlePath", "");
             });
-
-        // Explicitly clear any accidental load.
-        emptyFactory.Services.GetRequiredService<BundleService>();
 
         using var client = emptyFactory.CreateClient();
         var response = await client.GetAsync("/api/concepts");

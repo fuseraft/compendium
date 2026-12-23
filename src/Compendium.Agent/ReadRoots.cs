@@ -1,19 +1,18 @@
+using Compendium.Okf;
+
 namespace Compendium.Agent;
 
 /// <summary>The directories the agent's file tools may read, and the secret files they never read.</summary>
 public sealed class ReadRoots
 {
-    private static readonly StringComparison PathComparison =
-        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-
     private readonly List<string> _roots;
 
     public ReadRoots(IEnumerable<string> roots)
     {
         _roots = roots
             .Where(r => !string.IsNullOrWhiteSpace(r))
-            .Select(r => Path.TrimEndingDirectorySeparator(Real(Path.GetFullPath(r))))
-            .Distinct(StringComparer.FromComparison(PathComparison))
+            .Select(BundlePaths.Real)
+            .Distinct(StringComparer.FromComparison(BundlePaths.Comparison))
             .ToList();
     }
 
@@ -31,7 +30,8 @@ public sealed class ReadRoots
 
         var candidate = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(_roots[0], path));
         // A link inside a root can point anywhere, so the check is on where it leads.
-        if (!IsUnderRoot(Real(candidate)))
+        var real = BundlePaths.Real(candidate);
+        if (!_roots.Any(root => BundlePaths.IsUnder(real, root)))
         {
             error = $"{path} is outside the directories the agent may read ({string.Join(", ", _roots)}).";
             return false;
@@ -64,28 +64,5 @@ public sealed class ReadRoots
             || name.StartsWith("id_rsa", StringComparison.Ordinal)
             || name.StartsWith("id_ecdsa", StringComparison.Ordinal)
             || name.StartsWith("id_ed25519", StringComparison.Ordinal);
-    }
-
-    private bool IsUnderRoot(string fullPath) =>
-        _roots.Any(root =>
-            fullPath.Equals(root, PathComparison)
-            || fullPath.StartsWith(root + Path.DirectorySeparatorChar, PathComparison));
-
-    // Follows links on every segment, so a linked parent directory is caught as well as a linked file.
-    private static string Real(string fullPath)
-    {
-        var root = Path.GetPathRoot(fullPath) ?? string.Empty;
-        var current = root;
-        foreach (var part in fullPath[root.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-        {
-            current = Path.Combine(current, part);
-            FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
-            if (info.LinkTarget is not null && info.ResolveLinkTarget(returnFinalTarget: true) is { } target)
-            {
-                current = target.FullName;
-            }
-        }
-
-        return current;
     }
 }

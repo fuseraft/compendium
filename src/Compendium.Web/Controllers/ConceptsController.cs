@@ -13,11 +13,11 @@ public class ConceptsController : ControllerBase
     private const int DefaultListLimit = 100;
     private const int DefaultSearchLimit = 10;
 
-    private readonly BundleService _bundleService;
+    private readonly BundleAccess _access;
 
-    public ConceptsController(BundleService bundleService)
+    public ConceptsController(BundleAccess access)
     {
-        _bundleService = bundleService;
+        _access = access;
     }
 
     [HttpGet]
@@ -26,17 +26,20 @@ public class ConceptsController : ControllerBase
         [FromQuery] string? tag = null,
         [FromQuery] string? status = null,
         [FromQuery] int? limit = null,
-        [FromQuery] int? offset = null)
+        [FromQuery] int? offset = null,
+        [FromQuery] string? bundle = null)
     {
-        if (!TryGetBundle(out var bundle, out var error))
+        if (!TryGetBundle(bundle, out var entry, out var error))
         {
             return error!;
         }
 
+        var loaded = _access.Catalog.Load(entry);
+
         var take = limit is null or < 1 ? DefaultListLimit : limit.Value;
         var skip = offset is null or < 0 ? 0 : offset.Value;
 
-        var results = bundle.Concepts.Values
+        var results = loaded.Concepts.Values
             .Where(c => type is null || string.Equals(c.Type, type, StringComparison.OrdinalIgnoreCase))
             .Where(c => status is null || string.Equals(c.Status, status, StringComparison.OrdinalIgnoreCase))
             .Where(c => tag is null || ConceptApiMapper.ReadTags(c.Frontmatter)
@@ -55,12 +58,15 @@ public class ConceptsController : ControllerBase
         [FromQuery(Name = "q")] string? q = null,
         [FromQuery] string? type = null,
         [FromQuery] string? tag = null,
-        [FromQuery] int? limit = null)
+        [FromQuery] int? limit = null,
+        [FromQuery] string? bundle = null)
     {
-        if (!TryGetBundle(out var bundle, out var error))
+        if (!TryGetBundle(bundle, out var entry, out var error))
         {
             return error!;
         }
+
+        var loaded = _access.Catalog.Load(entry);
 
         if (string.IsNullOrWhiteSpace(q))
         {
@@ -73,7 +79,7 @@ public class ConceptsController : ControllerBase
         var take = limit is null or < 1 ? DefaultSearchLimit : limit.Value;
         var query = q.Trim();
 
-        var matches = bundle.Concepts.Values
+        var matches = loaded.Concepts.Values
             .Where(c =>
                 c.Body.Contains(query, StringComparison.OrdinalIgnoreCase) ||
                 c.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
@@ -96,12 +102,14 @@ public class ConceptsController : ControllerBase
 
     // Catch-all so multi-segment ids like systems/order-management bind.
     [HttpGet("{*id}")]
-    public ActionResult<ConceptDetailDto> GetConcept([FromRoute] string id)
+    public ActionResult<ConceptDetailDto> GetConcept([FromRoute] string id, [FromQuery] string? bundle = null)
     {
-        if (!TryGetBundle(out var bundle, out var error))
+        if (!TryGetBundle(bundle, out var entry, out var error))
         {
             return error!;
         }
+
+        var loaded = _access.Catalog.Load(entry);
 
         var conceptId = NormalizeId(id);
         if (string.IsNullOrWhiteSpace(conceptId))
@@ -109,7 +117,7 @@ public class ConceptsController : ControllerBase
             return BadRequest(new ApiErrorResponse { Error = "Missing required field: id" });
         }
 
-        if (!bundle.Concepts.TryGetValue(conceptId, out var concept))
+        if (!loaded.Concepts.TryGetValue(conceptId, out var concept))
         {
             return NotFound(new ApiErrorResponse
             {
@@ -118,13 +126,15 @@ public class ConceptsController : ControllerBase
             });
         }
 
-        return Ok(ConceptApiMapper.ToDetail(bundle, concept));
+        return Ok(ConceptApiMapper.ToDetail(loaded, concept));
     }
 
     [HttpPost]
-    public ActionResult<CreateConceptResponse> CreateConcept([FromBody] CreateConceptRequest? request)
+    public ActionResult<CreateConceptResponse> CreateConcept(
+        [FromBody] CreateConceptRequest? request,
+        [FromQuery] string? bundle = null)
     {
-        if (!TryGetBundle(out var bundle, out var error))
+        if (!TryGetBundle(bundle, out var entry, out var error))
         {
             return error!;
         }
@@ -156,7 +166,7 @@ public class ConceptsController : ControllerBase
         var status = string.IsNullOrWhiteSpace(request.Status) ? "draft" : request.Status.Trim();
 
         var result = ConceptWriter.Create(
-            bundle.RootPath,
+            entry.Root,
             type,
             title,
             description,
@@ -173,7 +183,7 @@ public class ConceptsController : ControllerBase
             return MapWriteFailure(result);
         }
 
-        _bundleService.ReloadBundle();
+        _access.Catalog.Reload(entry);
         return StatusCode(StatusCodes.Status201Created, new CreateConceptResponse
         {
             Id = result.ConceptId!,
@@ -186,9 +196,10 @@ public class ConceptsController : ControllerBase
     [HttpPut("{*path}")]
     public ActionResult<MessageResponse> UpdateConceptBody(
         [FromRoute] string path,
-        [FromBody] UpdateBodyRequest? request)
+        [FromBody] UpdateBodyRequest? request,
+        [FromQuery] string? bundle = null)
     {
-        if (!TryGetBundle(out var bundle, out var error))
+        if (!TryGetBundle(bundle, out var entry, out var error))
         {
             return error!;
         }
@@ -207,22 +218,23 @@ public class ConceptsController : ControllerBase
             return BadRequest(new ApiErrorResponse { Error = "Missing required field: body" });
         }
 
-        var result = ConceptWriter.UpdateBody(bundle.RootPath, id, request.Body, ApiActor, DateTime.UtcNow);
+        var result = ConceptWriter.UpdateBody(entry.Root, id, request.Body, ApiActor, DateTime.UtcNow);
         if (!result.Success)
         {
             return MapWriteFailure(result);
         }
 
-        _bundleService.ReloadBundle();
+        _access.Catalog.Reload(entry);
         return Ok(new MessageResponse { Message = "Concept body updated successfully" });
     }
 
     [HttpPost("{*path}")]
     public ActionResult<MessageResponse> PostConceptAction(
         [FromRoute] string path,
-        [FromBody] object? body)
+        [FromBody] object? body,
+        [FromQuery] string? bundle = null)
     {
-        if (!TryGetBundle(out var bundle, out var error))
+        if (!TryGetBundle(bundle, out var entry, out var error))
         {
             return error!;
         }
@@ -230,13 +242,13 @@ public class ConceptsController : ControllerBase
         if (TryStripSuffix(path, "/links", out var linkFromId))
         {
             var request = DeserializeBody<AddLinkRequest>(body);
-            return AddLink(bundle, linkFromId, request);
+            return AddLink(entry, linkFromId, request);
         }
 
         if (TryStripSuffix(path, "/flag", out var flagId))
         {
             var request = DeserializeBody<FlagRequest>(body);
-            return FlagForReview(bundle, flagId, request);
+            return FlagForReview(entry, flagId, request);
         }
 
         return NotFound(new ApiErrorResponse
@@ -246,7 +258,7 @@ public class ConceptsController : ControllerBase
         });
     }
 
-    private ActionResult<MessageResponse> AddLink(Bundle bundle, string id, AddLinkRequest? request)
+    private ActionResult<MessageResponse> AddLink(BundleEntry entry, string id, AddLinkRequest? request)
     {
         if (request is null)
         {
@@ -269,7 +281,7 @@ public class ConceptsController : ControllerBase
         }
 
         var result = ConceptWriter.AddLink(
-            bundle.RootPath,
+            entry.Root,
             id,
             request.ToId.Trim(),
             request.LinkText.Trim(),
@@ -282,11 +294,11 @@ public class ConceptsController : ControllerBase
             return MapWriteFailure(result);
         }
 
-        _bundleService.ReloadBundle();
+        _access.Catalog.Reload(entry);
         return Ok(new MessageResponse { Message = "Link added successfully" });
     }
 
-    private ActionResult<MessageResponse> FlagForReview(Bundle bundle, string id, FlagRequest? request)
+    private ActionResult<MessageResponse> FlagForReview(BundleEntry entry, string id, FlagRequest? request)
     {
         if (request is null || string.IsNullOrWhiteSpace(request.Reason))
         {
@@ -294,7 +306,7 @@ public class ConceptsController : ControllerBase
         }
 
         var result = ConceptWriter.FlagForReview(
-            bundle.RootPath,
+            entry.Root,
             id,
             request.Reason.Trim(),
             ApiActor,
@@ -308,22 +320,43 @@ public class ConceptsController : ControllerBase
         return Ok(new MessageResponse { Message = "Concept flagged for review" });
     }
 
-    private bool TryGetBundle(out Bundle bundle, out ActionResult? error)
+    // Without a bundle id the API uses the caller's only bundle. A bundle they can't read is reported
+    // exactly like one that doesn't exist, so the API can't be used to find out which bundles exist.
+    private bool TryGetBundle(string? bundleId, out BundleEntry entry, out ActionResult? error)
     {
-        bundle = null!;
+        entry = null!;
         error = null;
 
-        if (_bundleService.CurrentBundle is null)
+        if (string.IsNullOrWhiteSpace(bundleId))
         {
-            error = BadRequest(new ApiErrorResponse
+            var available = _access.Available(User);
+            if (available.Count == 1)
             {
-                Error = "No bundle loaded",
-                Details = "Load a bundle before calling the concepts API",
-            });
+                entry = available[0];
+                return true;
+            }
+
+            error = BadRequest(available.Count == 0
+                ? new ApiErrorResponse
+                {
+                    Error = "No bundle loaded",
+                    Details = "Load a bundle before calling the concepts API",
+                }
+                : new ApiErrorResponse
+                {
+                    Error = "Missing required field: bundle",
+                    Details = "This server has more than one bundle; GET /api/bundles lists them",
+                });
             return false;
         }
 
-        bundle = _bundleService.CurrentBundle;
+        if (_access.Find(User, bundleId.Trim()) is not { } found)
+        {
+            error = NotFound(new ApiErrorResponse { Error = "Bundle not found", Id = bundleId.Trim() });
+            return false;
+        }
+
+        entry = found;
         return true;
     }
 

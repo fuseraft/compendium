@@ -25,7 +25,7 @@ graph TD
 | `Compendium.Ingest` | One `IDocumentExtractor` per file format, the `IngestionPipeline` that dispatches to them and copies sources into `references/`, and `ConceptBuilder`, which renders a record as a concept. |
 | `Compendium.Agent` | The system agent (`CompendiumAgentFactory`) on the Microsoft Agent Framework with an OpenAI-compatible client, its tools (`CompendiumTools`), where the file tools may read (`ReadRoots`), and the model settings and OS key stores. |
 | `Compendium.Cli` | The `compendium` commands. |
-| `Compendium.Web` | The Blazor Server UI and the REST API (`ConceptsController`), over one loaded bundle. |
+| `Compendium.Web` | The Blazor Server UI and the REST API (`ConceptsController`, `BundlesController`), over the bundles in `BundleCatalog`. `BundleAccess` decides who may use each one, and every page and API call works in one bundle at a time. |
 
 ## Decisions
 

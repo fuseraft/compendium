@@ -24,6 +24,11 @@
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
     <script>
+        // Submits a bundle-selection form once a page has opened a new bundle.
+        window.compendiumSubmit = function(id) {
+            document.getElementById(id)?.requestSubmit();
+        };
+
         // Download file helper for chat transcript saving
         window.downloadFile = function(filename, content) {
             const blob = new Blob([content], { type: 'text/markdown' });
