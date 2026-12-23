@@ -119,7 +119,7 @@ public class ConceptWriterTests : IDisposable
     public void UpdateBodyDropsAVerificationList()
     {
         var path = Path.Combine(_bundleRoot, "systems", "billing-service.md");
-        File.WriteAllText(path, File.ReadAllText(path).Replace("status: stable\n",
+        File.WriteAllText(path, File.ReadAllText(path).ReplaceLineEndings("\n").Replace("status: stable\n",
             "status: stable\nverified:\n  - { by: human:jdoe, at: 2026-06-25T09:00:00Z }\n  - { by: process:nightly, at: 2026-06-26T02:00:00Z }\n"));
 
         ConceptWriter.UpdateBody(_bundleRoot, "systems/billing-service", "# New", Actor, AtUtc);
@@ -134,7 +134,7 @@ public class ConceptWriterTests : IDisposable
     public void ApprovingAddsToTheVerificationsAlreadyThere()
     {
         var path = Path.Combine(_bundleRoot, "systems", "billing-service.md");
-        File.WriteAllText(path, File.ReadAllText(path).Replace("status: stable\n",
+        File.WriteAllText(path, File.ReadAllText(path).ReplaceLineEndings("\n").Replace("status: stable\n",
             "status: draft\nverified: { by: process:nightly, at: 2026-06-26T02:00:00Z }\n"));
 
         ConceptWriter.UpdateStatus(_bundleRoot, "systems/billing-service", "stable", "human:jdoe", AtUtc);
