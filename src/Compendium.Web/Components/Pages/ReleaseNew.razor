@@ -1,0 +1,121 @@
+@page "/releases/new"
+@rendermode InteractiveServer
+@using Compendium.Okf
+@using Markdig
+@inject Services.BundleService BundleService
+@inject NavigationManager Navigation
+
+<PageTitle>Release a sanitized copy - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/releases">Releases</a></li>
+            <li class="breadcrumb-item active">New</li>
+        </ol>
+    </nav>
+    <h1>Release a sanitized copy</h1>
+
+    @if (source is null)
+    {
+        <div class="alert alert-danger">Open a concept and choose <strong>Release a sanitized copy</strong> from it.</div>
+    }
+    else if (targets.Count == 0)
+    {
+        <div class="alert alert-secondary">There's no bundle with a lower level that you can use, so nothing can be released from here.</div>
+    }
+    else
+    {
+        <p class="text-muted">
+            Rewrite <a href="/concept/@source.Id">@source.Title</a> without what can't leave this bundle. Nothing reaches the other
+            bundle until a release authority approves it, and it never says which concept it came from.
+        </p>
+
+        <div class="row">
+            <div class="col-lg-6 mb-3">
+                <div class="card h-100">
+                    <div class="card-header"><strong>Original</strong> <span class="text-muted small">· stays here</span></div>
+                    <div class="card-body markdown-content" id="release-original">@((MarkupString)Markdown.ToHtml(source.Body, Pipeline))</div>
+                </div>
+            </div>
+            <div class="col-lg-6 mb-3">
+                <div class="card h-100">
+                    <div class="card-header"><strong>Sanitized copy</strong></div>
+                    <div class="card-body">
+                        <label class="form-label" for="release-target">Release to</label>
+                        <select class="form-select mb-2" id="release-target" @bind="target">
+                            @foreach (var bundle in targets)
+                            {
+                                <option value="@bundle.Id">@bundle.Name@(bundle.Marking is null ? "" : $" ({bundle.Marking})")</option>
+                            }
+                        </select>
+                        <div class="row g-2 mb-2">
+                            <div class="col-4"><input class="form-control" id="release-type" placeholder="Type" @bind="type" /></div>
+                            <div class="col-8"><input class="form-control" id="release-title" placeholder="Title" @bind="title" /></div>
+                        </div>
+                        <input class="form-control mb-2" id="release-description" placeholder="One-line description" @bind="description" />
+                        <textarea class="form-control mb-2 font-monospace" id="release-body" rows="12" @bind="body"></textarea>
+                        <input class="form-control mb-2" id="release-note" placeholder="A note for the release authority: what you removed, and why" @bind="note" />
+                        @if (message is not null)
+                        {
+                            <div class="alert alert-danger">@message</div>
+                        }
+                        <button class="btn btn-primary" @onclick="Propose">Send for release review</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
+
+    [SupplyParameterFromQuery(Name = "concept")]
+    public string? ConceptId { get; set; }
+
+    private Concept? source;
+    private IReadOnlyList<Services.BundleEntry> targets = [];
+    private string target = "", type = "", title = "", description = "", body = "", note = "";
+    private string? message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await BundleService.InitializeAsync();
+        if (!BundleService.Can(Services.BundleRole.Contributor) || ConceptId is null)
+        {
+            return;
+        }
+
+        source = BundleService.CurrentBundle?.Concepts.GetValueOrDefault(ConceptId);
+        targets = BundleService.ReleaseTargets;
+        if (source is not null)
+        {
+            target = targets.FirstOrDefault()?.Id ?? "";
+            type = source.Type;
+            title = source.Title;
+            description = source.Description ?? "";
+            body = source.Body.Trim();
+        }
+    }
+
+    private void Propose()
+    {
+        if (source is null || BundleService.BundlePath is not { } root || targets.All(t => t.Id != target))
+        {
+            return;
+        }
+
+        var result = Releases.Propose(root, source.Id, target, type, title, description, body, note, BundleService.Actor, DateTime.UtcNow);
+        BundleService.Audit("release-draft", result.Release?.Id ?? source.Id, detail: target, outcome: result.Success ? "ok" : "failed");
+        if (result.Success)
+        {
+            BundleService.ReloadBundle();
+            Navigation.NavigateTo($"/releases/{result.Release!.Id}");
+        }
+        else
+        {
+            message = result.Message;
+        }
+    }
+}

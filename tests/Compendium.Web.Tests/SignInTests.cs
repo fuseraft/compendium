@@ -15,6 +15,7 @@ public partial class SignInTests : IDisposable
     private const string EngReaders = "eng-readers";
     private const string Admins = "compendium-admins";
     private const string Auditors = "compendium-auditors";
+    private const string HrRelease = "hr-release";
 
     private static readonly string Sample = Path.GetFullPath(Path.Combine(
         AppContext.BaseDirectory, "..", "..", "..", "..", "..", "catalog", "sample"));
@@ -55,6 +56,9 @@ public partial class SignInTests : IDisposable
             builder.UseSetting("Compendium:Bundles:1:Id", "eng");
             builder.UseSetting("Compendium:Bundles:1:Path", Path.Combine(_dir, "eng"));
             builder.UseSetting("Compendium:Bundles:1:Readers:0", EngReaders);
+            builder.UseSetting("Compendium:Bundles:0:Level", "2");
+            builder.UseSetting("Compendium:Bundles:0:ReleaseAuthorities:0", HrRelease);
+            builder.UseSetting("Compendium:Bundles:1:Level", "1");
             extra?.Invoke(builder);
         });
 
@@ -272,6 +276,50 @@ public partial class SignInTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Forbidden, own.StatusCode);
         Assert.Contains("Another reviewer", await own.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task AnotherReleaseAuthorityApprovesWhatLeavesTheBundle()
+    {
+        await using var factory = Factory();
+        using var dee = Client(factory);
+        using var ray = Client(factory);
+        using var rev = Client(factory);
+        using var engOnly = Client(factory);
+        await SignInAs(dee, "dee@agency.gov", HrContributors, EngReaders, HrRelease);
+        await SignInAs(ray, "ray@agency.gov", HrReaders, HrRelease);
+        await SignInAs(rev, "rev@agency.gov", HrReviewers);
+        await SignInAs(engOnly, "eve@agency.gov", EngReaders);
+
+        var drafted = await dee.PostAsync("/api/releases?bundle=hr",
+            Json("""{"concept":"systems/billing-service","target":"eng","type":"System","title":"Invoicing","body":"Sends invoices."}"""));
+        Assert.Equal(HttpStatusCode.Created, drafted.StatusCode);
+        var id = JsonDocument.Parse(await drafted.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetString();
+        const string approve = """{"action":"approve"}""";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await dee.PostAsync($"/api/releases/{id}?bundle=hr", Json(approve))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await rev.PostAsync($"/api/releases/{id}?bundle=hr", Json(approve))).StatusCode);
+        Assert.DoesNotContain(id!, await rev.GetStringAsync("/api/releases?bundle=hr"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await ray.PostAsync("/api/releases?bundle=hr", Json("""{"concept":"x","target":"eng"}"""))).StatusCode);
+        var approved = await ray.PostAsync($"/api/releases/{id}?bundle=hr", Json(approve));
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+
+        var released = JsonDocument.Parse(await approved.Content.ReadAsStringAsync()).RootElement.GetProperty("released").GetString();
+        Assert.Contains("Sends invoices.", await engOnly.GetStringAsync($"/api/concepts/{released}?bundle=eng"));
+        Assert.Contains("\"verified\"", await engOnly.GetStringAsync($"/api/concepts/{released}?bundle=eng"));
+    }
+
+    [Fact]
+    public async Task AReleaseOnlyGoesToABundleTheDrafterCanRead()
+    {
+        await using var factory = Factory();
+        using var sam = Client(factory);
+        await SignInAs(sam, "sam@agency.gov", HrContributors);
+
+        var drafted = await sam.PostAsync("/api/releases?bundle=hr",
+            Json("""{"concept":"systems/billing-service","target":"eng","type":"System","title":"Invoicing","body":"Sends invoices."}"""));
+
+        Assert.Equal(HttpStatusCode.BadRequest, drafted.StatusCode);
     }
 
     [Fact]

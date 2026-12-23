@@ -152,6 +152,13 @@
             </div>
         }
 
+        @if (BundleService.Can(Services.BundleRole.Contributor) && BundleService.ReleaseTargets.Count > 0)
+        {
+            <div class="mb-4">
+                <a class="btn btn-outline-secondary btn-sm" id="release-copy" href="/releases/new?concept=@Uri.EscapeDataString(concept.Id)">Release a sanitized copy</a>
+            </div>
+        }
+
         <CommentsCard ConceptId="@concept.Id" Body="@concept.Body" OnChanged="Changed" />
 
         <ConceptHistory ConceptId="@concept.Id" Revision="revision" OnRestored="Changed" />

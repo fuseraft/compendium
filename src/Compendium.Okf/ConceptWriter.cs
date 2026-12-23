@@ -24,9 +24,10 @@ public static class ConceptWriter
         string status = "draft",
         bool dedupeOnCollision = true,
         bool addAgentAuthoredTag = true,
-        string? verifiedBy = null) =>
+        string? verifiedBy = null,
+        IReadOnlyList<string>? extraFrontmatter = null) =>
         Recorded(bundleRoot, verifiedBy ?? actor, atUtc, "create", id => $"Create {id}", null,
-            () => CreateCore(bundleRoot, type, title, description, body, tags, actor, atUtc, status, dedupeOnCollision, addAgentAuthoredTag, verifiedBy ?? actor));
+            () => CreateCore(bundleRoot, type, title, description, body, tags, actor, atUtc, status, dedupeOnCollision, addAgentAuthoredTag, verifiedBy ?? actor, extraFrontmatter ?? []));
 
     private static WriteResult CreateCore(
         string bundleRoot,
@@ -40,7 +41,8 @@ public static class ConceptWriter
         string status,
         bool dedupeOnCollision,
         bool addAgentAuthoredTag,
-        string verifiedBy)
+        string verifiedBy,
+        IReadOnlyList<string> extraFrontmatter)
     {
         var normalizedStatus = string.IsNullOrWhiteSpace(status) ? "draft" : status.Trim().ToLowerInvariant();
         if (!ValidStatuses.Contains(normalizedStatus))
@@ -86,6 +88,11 @@ public static class ConceptWriter
                 if (normalizedStatus == "stable")
                 {
                     sb.AppendLine($"verified: {{ by: {verifiedBy}, at: {atUtc:yyyy-MM-ddTHH:mm:ssZ} }}");
+                }
+
+                foreach (var line in extraFrontmatter)
+                {
+                    sb.AppendLine(line);
                 }
                 sb.AppendLine("---");
                 sb.AppendLine();

@@ -8,6 +8,12 @@ public sealed record BundleEntry(string Id, string Name, string Root, string? Ma
 {
     /// <summary>The groups that hold each role here. Only read when sign-in is on.</summary>
     public BundleRoles Roles { get; init; } = BundleRoles.None;
+
+    /// <summary>How restricted the bundle is, higher being more; sanitized copies are only released to a lower level.</summary>
+    public int? Level { get; init; }
+
+    /// <summary>The groups that approve sanitized copies of this bundle's content for a lower-level bundle.</summary>
+    public IReadOnlyList<string> ReleaseAuthorities { get; init; } = [];
 }
 
 /// <summary>The bundles this server serves, each loaded once and shared by every user allowed to read it.</summary>
@@ -68,6 +74,8 @@ public sealed partial class BundleCatalog
                     AuthSettings.List(child, "Contributors"),
                     AuthSettings.List(child, "Reviewers"),
                     AuthSettings.List(child, "Curators")),
+                Level = LevelOf(child),
+                ReleaseAuthorities = AuthSettings.List(child, "ReleaseAuthorities"),
             });
         }
 
@@ -83,6 +91,11 @@ public sealed partial class BundleCatalog
 
         return new BundleCatalog(bundles, allowFolderAccess, fromList);
     }
+
+    private static int? LevelOf(IConfigurationSection bundle) =>
+        bundle["Level"] is not { } value || string.IsNullOrWhiteSpace(value) ? null
+        : int.TryParse(value.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var level) ? level
+        : throw new InvalidOperationException($"{bundle.Path}:Level '{value}' must be a whole number, higher for more restricted.");
 
     public BundleEntry? Find(string? id)
     {

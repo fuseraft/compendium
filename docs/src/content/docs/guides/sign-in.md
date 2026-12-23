@@ -72,6 +72,7 @@ can open folders on the server. List each role's groups by Entra object ID (or b
 | `Auth:Administrators`, `Auth:Auditors` | Groups that hold the server-wide roles. |
 | `Auth:SessionHours` | How long a sign-in lasts, up to 24. Defaults to 8. It doesn't extend while you use it. |
 | `Bundles:N:Readers`, `Contributors`, `Reviewers`, `Curators` | Groups that hold each role in that bundle. |
+| `Bundles:N:ReleaseAuthorities` | Groups that approve sanitized copies of that bundle's content for a bundle with a lower `Level`. Reading the bundle is enough; see [Releasing to a lower level](/compendium/guides/web-ui/#releasing-to-a-lower-level). |
 
 The server won't start with roles set but sign-in off, with folder access on, or with the bundle given
 only as `Compendium:BundlePath`, so nobody believes a bundle is protected when it isn't.

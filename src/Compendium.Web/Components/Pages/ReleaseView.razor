@@ -1,0 +1,183 @@
+@page "/releases/{ReleaseId}"
+@rendermode InteractiveServer
+@using Compendium.Okf
+@using Markdig
+@inject Services.BundleService BundleService
+
+<PageTitle>@(release?.Title ?? "Release") - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/releases">Releases</a></li>
+            <li class="breadcrumb-item active">@(release?.Title ?? ReleaseId)</li>
+        </ol>
+    </nav>
+
+    @if (release is null)
+    {
+        <div class="alert alert-danger">Release not found.</div>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1>@release.Title</h1>
+                <div class="text-muted">
+                    from <a href="/concept/@release.Source">@release.Source</a> to <strong>@TargetName</strong> ·
+                    drafted by @release.By, @release.At.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC
+                </div>
+            </div>
+            <span class="badge fs-6 @ReleaseList.StateClass(release.State)" id="release-state">@release.State.ToString().ToLowerInvariant()</span>
+        </div>
+
+        @if (release.Note is not null)
+        {
+            <blockquote class="comment-quote mb-3">@release.Note</blockquote>
+        }
+
+        @if (release.State == ReleaseState.Approved)
+        {
+            <div class="alert alert-success" id="release-decision">
+                Approved by @release.DecidedBy, @release.DecidedAt?.ToUniversalTime().ToString("yyyy-MM-dd") UTC: released to @TargetName as <code>@release.Released</code>.
+            </div>
+        }
+        else if (release.State == ReleaseState.Rejected)
+        {
+            <div class="alert alert-danger" id="release-decision">Rejected by @release.DecidedBy: @release.Reason</div>
+        }
+
+        @if (message is not null)
+        {
+            <div class="alert @(succeeded ? "alert-success" : "alert-danger")" id="release-message">@message</div>
+        }
+
+        <div class="row">
+            <div class="col-lg-6 mb-3">
+                <div class="card h-100">
+                    <div class="card-header"><strong>Original, as it is now</strong> <span class="text-muted small">· stays here</span></div>
+                    <div class="card-body markdown-content" id="release-original">
+                        @if (original is null)
+                        {
+                            <em class="text-muted">The concept has been deleted.</em>
+                        }
+                        else
+                        {
+                            @((MarkupString)Markdown.ToHtml(original.Body, Pipeline))
+                        }
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-6 mb-3">
+                <div class="card h-100">
+                    <div class="card-header"><strong>Sanitized copy</strong> <span class="text-muted small">· @release.Type</span></div>
+                    <div class="card-body">
+                        @if (release.Description.Length > 0)
+                        {
+                            <p class="text-muted">@release.Description</p>
+                        }
+                        <div class="markdown-content" id="release-body">@((MarkupString)Markdown.ToHtml(release.Body, Pipeline))</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (release.State == ReleaseState.Pending)
+        {
+            @if (CanDecide)
+            {
+                <div class="card mb-4" id="release-review">
+                    <div class="card-body">
+                        <p class="mb-2">Check that nothing in the sanitized copy may not go to <strong>@TargetName</strong>. Approving writes it there as an approved concept.</p>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-success" @onclick="Approve">Approve and release</button>
+                            <input class="form-control" id="release-reason" placeholder="Why not, if you reject it" @bind="reason" />
+                            <button class="btn btn-outline-danger" @onclick="Reject">Reject</button>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <p class="text-muted" id="release-waiting">
+                    @(BundleService.IsReleaseAuthority ? "You drafted this, so another release authority decides." : "Waiting for a release authority.")
+                </p>
+            }
+        }
+    }
+</div>
+
+@code {
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().UseAdvancedExtensions().DisableHtml().Build();
+
+    [Parameter]
+    public string ReleaseId { get; set; } = "";
+
+    private Release? release;
+    private Concept? original;
+    private string reason = "";
+    private string? message;
+    private bool succeeded;
+
+    private bool CanDecide => BundleService.IsReleaseAuthority && !(BundleService.SignInRequired && release?.By == BundleService.Actor);
+
+    private string TargetName => BundleService.ReleaseTargets.FirstOrDefault(t => t.Id == release?.Target)?.Name ?? release?.Target ?? "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await BundleService.InitializeAsync();
+        Load();
+        BundleService.Audit("release", ReleaseId, outcome: release is null ? "not-found" : "ok");
+    }
+
+    private void Load()
+    {
+        if (BundleService.BundlePath is not { } root || !(BundleService.Can(Services.BundleRole.Contributor) || BundleService.IsReleaseAuthority))
+        {
+            return;
+        }
+
+        var found = Releases.Find(root, ReleaseId);
+        release = found is not null && (found.By == BundleService.Actor || BundleService.IsReleaseAuthority) ? found : null;
+        original = release is null ? null : BundleService.CurrentBundle?.Concepts.GetValueOrDefault(release.Source);
+    }
+
+    private void Approve()
+    {
+        if (release is null || !CanDecide || BundleService.BundlePath is not { } root)
+        {
+            return;
+        }
+
+        // Only a bundle still served here with a lower level, whoever the authority is.
+        if (BundleService.ReleaseTargetEntry(release.Target) is not { } target)
+        {
+            (message, succeeded) = ($"The bundle '{release.Target}' isn't served here with a lower level any more.", false);
+            return;
+        }
+
+        var result = Releases.Approve(root, target.Root, release.Id, BundleService.Actor, DateTime.UtcNow);
+        BundleService.Audit("release-approve", release.Id, detail: release.Target, outcome: result.Success ? "ok" : "failed");
+        if (result.Success)
+        {
+            BundleService.ReloadBundle(target);
+            BundleService.ReloadBundle();
+        }
+
+        (message, succeeded) = (result.Message, result.Success);
+        Load();
+    }
+
+    private void Reject()
+    {
+        if (release is null || !CanDecide || BundleService.BundlePath is not { } root)
+        {
+            return;
+        }
+
+        var result = Releases.Reject(root, release.Id, reason, BundleService.Actor, DateTime.UtcNow);
+        BundleService.Audit("release-reject", release.Id, detail: release.Target, outcome: result.Success ? "ok" : "failed");
+        (message, succeeded) = (result.Message, result.Success);
+        Load();
+    }
+}

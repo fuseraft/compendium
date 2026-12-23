@@ -250,7 +250,15 @@
 
     private async Task SaveTranscript()
     {
+        // A transcript carries the bundle's content, so it carries its marking, at the top and the bottom.
+        var marking = BundleService.Current?.Marking;
         var transcript = new System.Text.StringBuilder();
+        if (marking is not null)
+        {
+            transcript.AppendLine(marking);
+            transcript.AppendLine();
+        }
+
         transcript.AppendLine("# Compendium Chat Transcript");
         transcript.AppendLine($"Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
         transcript.AppendLine($"Bundle: {BundleService.Current?.Name}");
@@ -274,6 +282,11 @@
 
                 transcript.AppendLine();
             }
+        }
+
+        if (marking is not null)
+        {
+            transcript.AppendLine(marking);
         }
 
         var content = transcript.ToString();

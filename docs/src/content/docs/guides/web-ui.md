@@ -78,6 +78,37 @@ Each bundle needs a folder of its own: the server won't start if one bundle's fo
 another's, or reaches it through a link, because the outer bundle would load and search the
 inner one's files. Keep content that must stay apart in separate bundles.
 
+A chat transcript saved from a bundle with a marking carries it on its first and last lines.
+
+### Releasing to a lower level
+
+Added in v0.3.0. Knowledge drawn from a restricted bundle stays in it, under its marking. To share
+some of it more widely, someone writes a sanitized copy, and a release authority approves it before it
+reaches a bundle with a lower level. Give each bundle a `Level`, a whole number that's higher for
+more restricted content, and with sign-in on, name the groups that approve releases from it:
+
+```json
+{ "Id": "program-x", "Path": "/srv/catalogs/program-x", "Marking": "CUI//SP-PROPIN", "Level": 2,
+  "Readers": ["…"], "Contributors": ["…"], "ReleaseAuthorities": ["<group-object-id>"] },
+{ "Id": "engineering", "Path": "/srv/catalogs/engineering", "Level": 1, "Readers": ["…"] }
+```
+
+1. A contributor opens a concept and chooses **Release a sanitized copy**. The page shows the original
+   beside an editable copy. They pick the bundle it's for (one with a lower level that they can read),
+   rewrite the copy without what can't leave, and say what they removed.
+2. The draft is kept in the restricted bundle (`.compendium/releases/`), with the content it came from.
+   The other bundle gets nothing yet.
+3. A release authority opens it from **Releases**, reads the copy beside the original as it is now, and
+   approves it or rejects it with a reason. With sign-in on, nobody decides on a release they drafted.
+4. Approving writes the copy to the other bundle as a `stable` concept: the drafter's work, verified by
+   the authority, with a `released` field naming the release id, who approved it and when. It doesn't
+   name the concept it came from; the release record in the restricted bundle does, and that bundle's
+   `log.md` and history record the release.
+
+Releases only go down: a bundle without a `Level` releases nothing and receives nothing. The server
+checks the levels again when the release is approved. Every step is in the
+[audit log](/compendium/guides/sign-in/#the-audit-log).
+
 ### Folder access
 
 `Compendium:AllowFolderAccess` (on by default) lets the UI open and create bundles by path, ingest a
