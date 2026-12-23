@@ -1,0 +1,100 @@
+@page "/audit"
+@using System.Globalization
+@inject Services.BundleService BundleService
+@inject Services.AuditLog AuditLog
+
+<PageTitle>Audit Log - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <h1 class="mb-4">Audit Log</h1>
+
+    @if (!AuditLog.Enabled)
+    {
+        <div class="alert alert-info">The audit log is off. It's on whenever sign-in is, or when <code>Compendium:Audit:Path</code> is set.</div>
+    }
+    else if (!BundleService.Has(Services.GlobalRole.Auditor))
+    {
+        <div class="alert alert-info">Auditors read the audit log.</div>
+    }
+    else
+    {
+        <form method="get" class="row g-2 mb-3">
+            <div class="col-auto">
+                <label for="day" class="form-label">Day (UTC)</label>
+                <input type="date" id="day" name="day" class="form-control" value="@SelectedDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" />
+            </div>
+            <div class="col-auto">
+                <label for="actor" class="form-label">Who</label>
+                <input type="text" id="actor" name="actor" class="form-control" value="@Actor" />
+            </div>
+            <div class="col-auto">
+                <label for="action" class="form-label">Action</label>
+                <input type="text" id="action" name="action" class="form-control" value="@Action" />
+            </div>
+            <div class="col-auto align-self-end">
+                <button type="submit" class="btn btn-primary">Show</button>
+            </div>
+        </form>
+
+        <p class="text-muted small">Newest first, up to 1,000 entries. The full log is in daily files for your log forwarder.</p>
+
+        <table class="table table-sm">
+            <thead>
+                <tr><th>Time</th><th>Who</th><th>Action</th><th>Outcome</th><th>Bundle</th><th>Target</th><th>Detail</th><th>Address</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var entry in entries)
+                {
+                    <tr>
+                        <td class="text-nowrap">@entry.At.UtcDateTime.ToString("HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                        <td>@entry.Actor</td>
+                        <td>@entry.Action</td>
+                        <td>@entry.Outcome</td>
+                        <td>@entry.Bundle</td>
+                        <td>@entry.Target</td>
+                        <td>@entry.Detail</td>
+                        <td>@entry.Ip</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "day")]
+    public string? Day { get; set; }
+
+    [SupplyParameterFromQuery(Name = "actor")]
+    public string? Actor { get; set; }
+
+    [SupplyParameterFromQuery(Name = "action")]
+    public string? Action { get; set; }
+
+    private DateOnly SelectedDay => DateOnly.TryParseExact(Day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+        ? day
+        : DateOnly.FromDateTime(DateTime.UtcNow);
+
+    private IReadOnlyList<Services.AuditEvent> entries = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await BundleService.InitializeAsync();
+        if (!AuditLog.Enabled)
+        {
+            return;
+        }
+
+        if (!BundleService.Has(Services.GlobalRole.Auditor))
+        {
+            BundleService.Audit("read-audit-log", outcome: "denied");
+            return;
+        }
+
+        // Reading the log is itself recorded, so who looked at what is on the record too.
+        BundleService.Audit("read-audit-log", target: SelectedDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        entries = [.. AuditLog.Read(SelectedDay)
+            .Where(e => string.IsNullOrWhiteSpace(Actor) || e.Actor.Contains(Actor.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Where(e => string.IsNullOrWhiteSpace(Action) || e.Action.Contains(Action.Trim(), StringComparison.OrdinalIgnoreCase))];
+    }
+}

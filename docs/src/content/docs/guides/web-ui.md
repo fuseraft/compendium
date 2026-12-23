@@ -33,7 +33,8 @@ Then open <http://localhost:5050>. It's meant for the person running it. Read
 | **Review** | Approve or delete drafts. See [Review](/compendium/guides/review/). |
 | **New Bundle** | Create a bundle, like `compendium new`, and open it. Not shown when folder access is off. |
 | **Load Bundle** | Switch to another of the server's bundles, or open one by path, or pick one from the `catalog` folders it finds. Called **Bundles** when folder access is off, and then lists only the server's bundles. |
-| **Settings** | Configure the model provider. See [Configuration](/compendium/reference/configuration/). |
+| **Settings** | Configure the model provider. See [Configuration](/compendium/reference/configuration/). With sign-in on, only administrators see it, and the saved API key is never sent to the browser: leave the field blank to keep it. |
+| **Audit Log** | With the audit log on, auditors read a day's entries. See [Sign-in and roles](/compendium/guides/sign-in/#the-audit-log). |
 
 ## Which bundles it serves
 
@@ -80,3 +81,6 @@ inner one's files. Keep content that must stay apart in separate bundles.
 `Compendium:AllowFolderAccess` (on by default) lets the UI open and create bundles by path, ingest a
 directory, and analyze a repository on the server machine. Turn it off on a server other people
 use: the UI then works only with the bundles in `Compendium:Bundles`, and shows no server paths.
+
+To let other people in, turn on [sign-in](/compendium/guides/sign-in/): each person then sees only the
+bundles their groups have a role in, and can only do what that role allows.

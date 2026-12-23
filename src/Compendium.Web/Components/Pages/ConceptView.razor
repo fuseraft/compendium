@@ -84,13 +84,25 @@
                 <div class="card-body">
                     <p class="mb-3">This concept was created by an agent and needs human review before it can be marked as stable.</p>
                     <div class="btn-group me-2">
-                        <button class="btn btn-success" @onclick="() => MarkAsStable()" disabled="@isProcessing">
-                            ✓ Approve & Mark Stable
-                        </button>
-                        <button class="btn btn-danger" @onclick="() => DeleteConcept()" disabled="@isProcessing">
-                            ✗ Reject & Delete
-                        </button>
+                        @if (BundleService.CanApprove(concept))
+                        {
+                            <button class="btn btn-success" @onclick="() => MarkAsStable()" disabled="@isProcessing">
+                                ✓ Approve & Mark Stable
+                            </button>
+                        }
+                        @if (BundleService.CanDelete(concept))
+                        {
+                            <button class="btn btn-danger" @onclick="() => DeleteConcept()" disabled="@isProcessing">
+                                ✗ Reject & Delete
+                            </button>
+                        }
                     </div>
+                    @if (!BundleService.CanApprove(concept))
+                    {
+                        <p class="text-muted small mb-0">
+                            @(BundleService.Can(Services.BundleRole.Reviewer) ? "You wrote this draft, so another reviewer approves it." : "A reviewer approves drafts.")
+                        </p>
+                    }
                     @if (!string.IsNullOrEmpty(statusMessage))
                     {
                         <div class="alert @(statusSuccess ? "alert-success" : "alert-danger") mt-3 mb-0">
@@ -123,11 +135,16 @@
         {
             BundleService.CurrentBundle.Concepts.TryGetValue(ConceptId, out concept);
         }
+
+        if (!RendererInfo.IsInteractive && ConceptId is not null)
+        {
+            BundleService.Audit("view", ConceptId, outcome: concept is null ? "not-found" : "ok");
+        }
     }
 
     private void MarkAsStable()
     {
-        if (concept == null || BundleService.BundlePath == null) return;
+        if (concept == null || BundleService.BundlePath == null || !BundleService.CanApprove(concept)) return;
 
         isProcessing = true;
         statusMessage = null;
@@ -139,8 +156,9 @@
                 BundleService.BundlePath,
                 concept.Id,
                 "stable",
-                "user:web-ui",
+                BundleService.Actor,
                 DateTime.UtcNow);
+            BundleService.Audit("approve", concept.Id, outcome: result.Success ? "ok" : "failed");
 
             statusSuccess = result.Success;
             statusMessage = result.Message;
@@ -169,7 +187,7 @@
 
     private void DeleteConcept()
     {
-        if (concept == null || BundleService.BundlePath == null) return;
+        if (concept == null || BundleService.BundlePath == null || !BundleService.CanDelete(concept)) return;
 
         isProcessing = true;
         statusMessage = null;
@@ -180,8 +198,9 @@
             var result = Compendium.Okf.ConceptWriter.Delete(
                 BundleService.BundlePath,
                 concept.Id,
-                "user:web-ui",
+                BundleService.Actor,
                 DateTime.UtcNow);
+            BundleService.Audit("delete", concept.Id, outcome: result.Success ? "ok" : "failed");
 
             statusSuccess = result.Success;
             statusMessage = result.Message;

@@ -22,6 +22,10 @@
             <a href="/load-bundle" class="btn btn-primary">Load Bundle</a>
         </div>
     }
+    else if (!BundleService.Can(Services.BundleRole.Contributor))
+    {
+        <div class="alert alert-info">Contributors add documents to this bundle.</div>
+    }
     else
     {
         <div class="row">
@@ -528,7 +532,7 @@
 
     private async Task ProcessFiles()
     {
-        if (selectedFiles.Count == 0 || BundleService.BundlePath == null)
+        if (selectedFiles.Count == 0 || BundleService.BundlePath == null || !BundleService.Can(Services.BundleRole.Contributor))
             return;
 
         var uploadedPaths = new List<string>();
@@ -556,6 +560,7 @@
             // Run ingestion
             var (bundle, type, describer) = (BundleService.BundlePath, conceptType, ImageDescriber());
             ingestionResult = await Task.Run(() => IngestionService.IngestFiles(uploadedPaths, bundle, type, describer));
+            BundleService.Audit("ingest", detail: $"{ingestionResult.ConceptsWritten} concept(s) from {string.Join(", ", uploadedPaths.Select(Path.GetFileName))}");
         }
         finally
         {
@@ -583,6 +588,7 @@
             // Off the render thread: describing images waits on the model for each one.
             var (path, bundle, type, describer) = (directoryPath, BundleService.BundlePath, conceptType, ImageDescriber());
             ingestionResult = await Task.Run(() => IngestionService.IngestDirectory(path, bundle, type, describer));
+            BundleService.Audit("ingest", target: path, detail: $"{ingestionResult.ConceptsWritten} concept(s)");
         }
         catch (Exception ex)
         {
@@ -693,6 +699,7 @@ Summarize what you created and why each concept is valuable.";
             var session = await agent.CreateSessionAsync();
 
             var response = await agent.RunAsync(prompt, session);
+            BundleService.Audit("analyze-repository", target: repositoryPath);
 
             // Reload bundle to pick up any new concepts created by the agent
             BundleService.ReloadBundle();

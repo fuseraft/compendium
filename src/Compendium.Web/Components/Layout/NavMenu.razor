@@ -1,4 +1,5 @@
 ﻿@inject Services.BundleCatalog Catalog
+@inject Services.BundleService BundleService
 
 <div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
@@ -22,11 +23,14 @@
             </NavLink>
         </div>
 
+        @if (BundleService.Can(Services.BundleRole.Contributor))
+        {
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="ingest">
                 <span class="bi bi-upload-nav-menu" aria-hidden="true"></span> Ingest
             </NavLink>
         </div>
+        }
 
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="review">
@@ -49,11 +53,26 @@
             </NavLink>
         </div>
 
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="settings">
-                <span class="bi bi-gear-fill-nav-menu" aria-hidden="true"></span> Settings
-            </NavLink>
-        </div>
+        @if (BundleService.AuditEnabled && BundleService.Has(Services.GlobalRole.Auditor))
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="audit">
+                    <span class="bi bi-check-circle-fill-nav-menu" aria-hidden="true"></span> Audit Log
+                </NavLink>
+            </div>
+        }
+
+        @if (BundleService.Has(Services.GlobalRole.Administrator))
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="settings">
+                    <span class="bi bi-gear-fill-nav-menu" aria-hidden="true"></span> Settings
+                </NavLink>
+            </div>
+        }
     </nav>
 </div>
 
+@code {
+    protected override async Task OnInitializedAsync() => await BundleService.InitializeAsync();
+}

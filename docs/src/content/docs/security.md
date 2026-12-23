@@ -45,8 +45,10 @@ assumes some will.
 
 ## The Web UI and REST API
 
-They have no sign-in yet. Anyone who can reach them can read and change every bundle the server
-serves and use the configured model.
+Without [sign-in](/compendium/guides/sign-in/), anyone who can reach them can read and change every
+bundle the server serves and use the configured model. With it on, people sign in through your
+organization's SAML identity provider, see only the bundles their groups have a role in, and everything
+they do goes to an audit log.
 
 - They listen on localhost by default.
 - They only answer requests addressed to `localhost`, `127.0.0.1` or `[::1]` (`AllowedHosts`).
@@ -65,8 +67,7 @@ bundles in its configuration and shows no server paths.
 agent only sees the bundle it was started in. The server refuses a bundle whose folder is inside
 another's, or reaches it through a link, and the loader skips any file that links out of its
 bundle, so one bundle's files never show up in another. Keep content that must stay apart, such
-as CUI, in its own bundle. Sign-in and per-bundle access are planned; until then, everyone who
-reaches the server can use every bundle on it.
+as CUI, in its own bundle, and give only the groups that may see it a role there.
 
 ## The API key
 
@@ -85,8 +86,12 @@ line, where other users could see it with `ps`. For scripts, `LITELLM_API_KEY` s
 - A concept id or ingested file writing outside the bundle.
 - A page, chat or API call showing one bundle's content while working in another, or a server
   with folder access off opening a folder by path.
+- With sign-in on: reaching any page or API call without signing in, seeing a bundle you have no
+  role in, doing more than your role allows, approving your own draft, or a forged, replayed or
+  unsolicited SAML response being accepted.
+- The model provider's API key reaching a browser.
 - A web page you visit reaching the Web UI or API.
 - The API key reaching a file, a log or the model.
 
-Someone with access to the Web UI changing the bundle, or reading files the server's user can
-read, is expected.
+Without sign-in, someone with access to the Web UI changing the bundle, or reading files the
+server's user can read, is expected.

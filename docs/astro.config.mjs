@@ -25,7 +25,7 @@ export default defineConfig({
 				},
 				{
 					label: 'Guides',
-					items: ['guides/bundles', 'guides/ingestion', 'guides/data-maps', 'guides/chat', 'guides/review', 'guides/web-ui'],
+					items: ['guides/bundles', 'guides/ingestion', 'guides/data-maps', 'guides/chat', 'guides/review', 'guides/web-ui', 'guides/sign-in'],
 				},
 				{
 					label: 'Reference',

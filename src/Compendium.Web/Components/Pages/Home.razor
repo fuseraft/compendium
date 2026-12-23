@@ -78,6 +78,11 @@
     protected override async Task OnInitializedAsync()
     {
         await BundleService.InitializeAsync();
+        if (!RendererInfo.IsInteractive && BundleService.Current is not null)
+        {
+            BundleService.Audit("browse");
+        }
+
         if (BundleService.CurrentBundle != null)
         {
             allConcepts = BundleService.CurrentBundle.Concepts.Values

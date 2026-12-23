@@ -11,6 +11,15 @@
     </span>
 }
 
+@if (BundleService.UserName is { } user)
+{
+    <span class="ms-3 text-muted text-truncate" title="@user">@BundleService.UserDisplayName</span>
+    <form method="post" action="/sign-out" class="d-inline ms-3">
+        <AntiforgeryToken />
+        <button type="submit" class="btn btn-link p-0">Sign out</button>
+    </form>
+}
+
 @code {
     protected override async Task OnInitializedAsync() => await BundleService.InitializeAsync();
 }
