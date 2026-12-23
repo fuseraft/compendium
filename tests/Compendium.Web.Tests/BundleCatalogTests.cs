@@ -38,12 +38,15 @@ public class BundleCatalogTests : IDisposable
     [Fact]
     public void BundleLinkedIntoAnotherIsRejected()
     {
-        var restricted = Folder("restricted");
+        // The link's target goes through another link (as /var does on macOS), so both must be followed.
+        var restricted = Folder("real/restricted");
         var open = Folder("open");
+        var alias = Path.Combine(_dir, "alias");
         var link = Path.Combine(open, "inner");
         try
         {
-            Directory.CreateSymbolicLink(link, restricted);
+            Directory.CreateSymbolicLink(alias, Path.Combine(_dir, "real"));
+            Directory.CreateSymbolicLink(link, Path.Combine(alias, "restricted"));
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {

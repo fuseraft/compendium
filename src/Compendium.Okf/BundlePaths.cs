@@ -3,11 +3,15 @@ namespace Compendium.Okf;
 /// <summary>Path checks that follow links, so a link can't carry a read outside the directory it sits in.</summary>
 public static class BundlePaths
 {
+    private const int MaxLinkDepth = 40;
+
     public static readonly StringComparison Comparison =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
     /// <summary>The full path with every linked segment replaced by where it leads, without a trailing separator.</summary>
-    public static string Real(string path)
+    public static string Real(string path) => Real(path, depth: 0);
+
+    private static string Real(string path, int depth)
     {
         var fullPath = Path.GetFullPath(path);
         var root = Path.GetPathRoot(fullPath) ?? string.Empty;
@@ -18,7 +22,8 @@ public static class BundlePaths
             FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
             if (info.LinkTarget is not null && info.ResolveLinkTarget(returnFinalTarget: true) is { } target)
             {
-                current = target.FullName;
+                // The target is written as a path, and its own parents can be links too (/var on macOS).
+                current = depth < MaxLinkDepth ? Real(target.FullName, depth + 1) : target.FullName;
             }
         }
 
