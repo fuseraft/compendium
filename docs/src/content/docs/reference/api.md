@@ -297,6 +297,61 @@ optional `text`) is for the comment's author or a contributor, and declines a co
 needs the Contributor role and applies a correction, which puts the concept back to `draft`; it
 answers `400` when the passage isn't in the concept exactly once.
 
+## Submissions
+
+Added in v0.3.0. See [Submissions](/compendium/guides/submissions/). These need the Contributor role.
+A contributor sees only their own submissions, and someone else's answers `404`.
+
+```http
+GET /api/submissions
+GET /api/submissions/s-4be1a07c93d2
+```
+
+Submissions, newest first, or one:
+
+```json
+{
+  "id": "s-4be1a07c93d2",
+  "title": "Notes from the ops review",
+  "by": "human:sam@agency.gov",
+  "at": "2026-12-23T09:30:00+00:00",
+  "state": "open",
+  "items": [
+    { "id": "i1", "title": "Payroll", "content": "Payroll runs on the 25th.",
+      "decision": { "outcome": "new-concept", "by": "human:rae@agency.gov", "at": "…", "concept": "notes/payroll-run" } },
+    { "id": "i2", "title": "Gossip", "content": "Billing might move." }
+  ],
+  "messages": []
+}
+```
+
+`state` is `open` (something waits for a reviewer), `changes-requested`, `closed` or `withdrawn`.
+An item without a `decision` is waiting.
+
+```http
+POST /api/submissions
+Content-Type: application/json
+
+{ "title": "Notes from the ops review", "note": "…", "items": [ { "title": "Payroll", "content": "…" } ] }
+```
+
+Or with a form: `{ "form": "incident", "fields": { "summary": "Disk full", "severity": "high" } }`.
+Answers `201` with the submission.
+
+```http
+POST /api/submissions/s-4be1a07c93d2
+Content-Type: application/json
+
+{ "action": "decide", "item": "i1", "outcome": "new-concept", "type": "Note", "title": "Payroll run", "description": "When pay goes out." }
+```
+
+| `action` | Who | Fields |
+|----------|-----|--------|
+| `decide` | A reviewer, never on their own submission with sign-in on | `item`, `outcome` and what it needs: `new-concept` (`type`, `title`, optional `description` and `body`), `update-concept` (`concept`, `body`), `link` (`concept`, `linkTo`, optional `linkText` and `section`), `record`, `rejected` or `changes-requested` (`reason`, required for these two). |
+| `revise` | The submitter, for an item with changes requested | `item`, `title`, `text` |
+| `withdraw` | The submitter | |
+| `message` | The submitter or a reviewer | `text` |
+
 ## Errors
 
 Errors are JSON with an `error`, and sometimes the concept `id` or `details`:

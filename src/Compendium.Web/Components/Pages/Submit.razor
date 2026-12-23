@@ -1,0 +1,239 @@
+@page "/submit"
+@rendermode InteractiveServer
+@using Compendium.Okf
+@inject Services.BundleService BundleService
+@inject Services.IngestionService IngestionService
+@inject NavigationManager Navigation
+
+<PageTitle>Submit - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <h1>Submit</h1>
+    <p class="text-muted">Offer something to the bundle. A reviewer decides on each item: it can become a new concept, change one, link two, or stay on record. Nothing changes until then.</p>
+
+    @if (!BundleService.Can(Services.BundleRole.Contributor))
+    {
+        <div class="alert alert-secondary">You need the Contributor role in this bundle to submit.</div>
+    }
+    else
+    {
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item"><button class="nav-link @(mode == "write" ? "active" : "")" @onclick='() => Switch("write", null)'>Write</button></li>
+            <li class="nav-item"><button class="nav-link @(mode == "files" ? "active" : "")" @onclick='() => Switch("files", null)'>Upload files</button></li>
+            @foreach (var form in forms)
+            {
+                <li class="nav-item"><button class="nav-link @(mode == "form" && selectedForm == form ? "active" : "")" @onclick='() => Switch("form", form)'>@form.Title</button></li>
+            }
+        </ul>
+
+        <div class="mb-3">
+            <label class="form-label" for="submission-title">Title</label>
+            <input id="submission-title" class="form-control" @bind="title" @bind:event="oninput" maxlength="300" placeholder="@(mode == "form" ? "Leave blank to use the form's answer" : "What is this about?")" />
+        </div>
+
+        @if (mode == "form" && selectedForm is not null)
+        {
+            @if (selectedForm.Description is not null)
+            {
+                <p class="text-muted">@selectedForm.Description</p>
+            }
+            @foreach (var field in selectedForm.Fields)
+            {
+                <div class="mb-3">
+                    <label class="form-label" for="field-@field.Name">@field.DisplayName@(field.Required ? " *" : "")</label>
+                    @switch (field.Kind)
+                    {
+                        case "textarea":
+                            <textarea id="field-@field.Name" class="form-control" rows="4" @bind="answers[field.Name]"></textarea>
+                            break;
+                        case "select":
+                            <select id="field-@field.Name" class="form-select" @bind="answers[field.Name]">
+                                <option value=""></option>
+                                @foreach (var option in field.Options ?? [])
+                                {
+                                    <option value="@option">@option</option>
+                                }
+                            </select>
+                            break;
+                        case "date":
+                            <input id="field-@field.Name" type="date" class="form-control" value="@answers[field.Name]" @onchange="e => answers[field.Name] = e.Value?.ToString() ?? string.Empty" />
+                            break;
+                        default:
+                            <input id="field-@field.Name" class="form-control" @bind="answers[field.Name]" />
+                            break;
+                    }
+                    @if (field.Help is not null)
+                    {
+                        <div class="form-text">@field.Help</div>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+            @if (mode == "files")
+            {
+                <div class="mb-3">
+                    <InputFile id="submission-files" class="form-control" multiple OnChange="ReadFiles" />
+                    <div class="form-text">Each file is read into one or more items you can edit before you submit. @(reading ? "Reading…" : "")</div>
+                </div>
+            }
+            @for (var n = 0; n < items.Count; n++)
+            {
+                var item = items[n];
+                <div class="card mb-3 submission-item">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="text-muted small">Item @(n + 1)@(item.Source is null ? "" : $" from {item.Source}")</span>
+                            @if (items.Count > 1)
+                            {
+                                <button class="btn btn-link btn-sm p-0" @onclick="() => items.Remove(item)">Remove</button>
+                            }
+                        </div>
+                        <input class="form-control mb-2 item-title" placeholder="Item title" @bind="item.Title" @bind:event="oninput" />
+                        <textarea class="form-control item-content" rows="6" placeholder="The knowledge, in markdown" @bind="item.Content" @bind:event="oninput"></textarea>
+                    </div>
+                </div>
+            }
+            @if (mode == "write")
+            {
+                <button class="btn btn-outline-secondary btn-sm mb-3" @onclick="() => items.Add(new Draft())">Add another item</button>
+            }
+        }
+
+        <div class="mb-3">
+            <label class="form-label" for="submission-note">Note to the reviewer (optional)</label>
+            <textarea id="submission-note" class="form-control" rows="2" @bind="note"></textarea>
+        </div>
+
+        <button class="btn btn-primary" @onclick="Send" disabled="@(busy || reading)">Submit for review</button>
+        @if (error is not null)
+        {
+            <div class="alert alert-danger mt-3">@error</div>
+        }
+    }
+</div>
+
+@code {
+    private sealed class Draft
+    {
+        public string Title { get; set; } = "";
+        public string Content { get; set; } = "";
+        public string? Source { get; init; }
+    }
+
+    [SupplyParameterFromQuery]
+    public string? Form { get; set; }
+
+    private IReadOnlyList<BundleForm> forms = [];
+    private BundleForm? selectedForm;
+    private Dictionary<string, string> answers = [];
+    private string mode = "write";
+    private string title = "";
+    private string? note;
+    private List<Draft> items = [new()];
+    private bool busy;
+    private bool reading;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await BundleService.InitializeAsync();
+        forms = BundleService.BundlePath is { } root ? BundleForm.Load(root) : [];
+        if (forms.FirstOrDefault(f => f.Id == Form) is { } form)
+        {
+            Switch("form", form);
+        }
+    }
+
+    private void Switch(string to, BundleForm? form)
+    {
+        mode = to;
+        selectedForm = form;
+        answers = form?.Fields.ToDictionary(f => f.Name, _ => "") ?? [];
+        items = to == "files" ? [] : [new()];
+        error = null;
+    }
+
+    private async Task ReadFiles(InputFileChangeEventArgs e)
+    {
+        reading = true;
+        error = null;
+        var pipeline = new Compendium.Ingest.IngestionPipeline();
+        foreach (var file in e.GetMultipleFiles(50))
+        {
+            string? path = null;
+            try
+            {
+                await using var stream = file.OpenReadStream(maxAllowedSize: 200 * 1024 * 1024);
+                path = await IngestionService.SaveUploadedFileAsync(stream, file.Name);
+                var records = pipeline.Extract(path);
+                if (records is null)
+                {
+                    error = $"{file.Name}: Compendium can't read this kind of file.";
+                    continue;
+                }
+
+                items.AddRange(records.Select(r => new Draft { Title = r.Title, Content = r.Text, Source = file.Name }));
+            }
+            catch (Exception ex)
+            {
+                error = $"{file.Name}: {ex.Message}";
+            }
+            finally
+            {
+                if (path is not null)
+                {
+                    IngestionService.CleanupTempFile(path);
+                }
+            }
+        }
+
+        reading = false;
+    }
+
+    private void Send()
+    {
+        if (!BundleService.Can(Services.BundleRole.Contributor) || BundleService.BundlePath is not { } root)
+        {
+            return;
+        }
+
+        busy = true;
+        error = null;
+        List<NewItem> toSubmit;
+        var submissionTitle = title;
+        if (mode == "form" && selectedForm is not null)
+        {
+            if (selectedForm.Check(answers) is { } problem)
+            {
+                error = problem;
+                busy = false;
+                return;
+            }
+
+            var item = selectedForm.ToItem(answers);
+            toSubmit = [item];
+            if (string.IsNullOrWhiteSpace(submissionTitle))
+            {
+                submissionTitle = $"{selectedForm.Title}: {item.Title}";
+            }
+        }
+        else
+        {
+            toSubmit = [.. items.Select(d => new NewItem(d.Title, d.Content, d.Source))];
+        }
+
+        var result = Submissions.Submit(root, submissionTitle, note, toSubmit, selectedForm?.Id, BundleService.Actor, DateTime.UtcNow);
+        BundleService.Audit("submit", result.Submission?.Id, outcome: result.Success ? "ok" : "failed");
+        busy = false;
+        if (result.Success)
+        {
+            Navigation.NavigateTo($"/submissions/{result.Submission!.Id}");
+        }
+        else
+        {
+            error = result.Message;
+        }
+    }
+}

@@ -83,6 +83,7 @@ docs/                  Astro + Starlight site → fuseraft.ai/compendium (pages 
 | A Web setting | `docs/.../reference/configuration.md` |
 | History and restore | `BundleHistory` (git CLI, commits only the touched paths, author = actor) and `ConceptWriter.Restore` in `Compendium.Okf`; every `ConceptWriter` write and ingestion run goes through `BundleHistory.Exclusive`; `HistoryController`, `Components/History/`; `docs/.../guides/review.md#history` |
 | Comments and corrections | `ConceptComments` in `Compendium.Okf` (JSON under `.compendium/comments/`, never `.md`: the loader reads every `.md` as a concept); `CommentsController`, `Components/Comments/`; `docs/.../guides/review.md#comments-and-corrections` |
+| Submissions and forms | `Submissions` and `BundleForm` in `Compendium.Okf` (JSON under `.compendium/submissions/` and `.compendium/forms/`); accepted items are the submitter's work approved by the reviewer, and a draft is never approved along with them; `SubmissionsController`, `Pages/Submit.razor`, `SubmissionList.razor`, `SubmissionView.razor`; `docs/.../guides/submissions.md` |
 | Search, indexes or trust | One implementation each in `Compendium.Okf` (`ConceptSearch`, `BundleIndex`, `ConceptTrust`, `Links.Backlinks`), used by the agent, Web UI, API and CLI alike; no embeddings or vector store; `docs/.../guides/chat.md#how-search-ranks` |
 | A NuGet package | Keep `Microsoft.Agents.AI*` and `OpenAI` in step (Dependabot groups them) |
 

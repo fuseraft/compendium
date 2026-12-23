@@ -1,0 +1,327 @@
+@page "/submissions/{SubmissionId}"
+@rendermode InteractiveServer
+@using Compendium.Okf
+@using Markdig
+@inject Services.BundleService BundleService
+
+<PageTitle>@(submission?.Title ?? "Submission") - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/submissions">Submissions</a></li>
+            <li class="breadcrumb-item active">@(submission?.Title ?? SubmissionId)</li>
+        </ol>
+    </nav>
+
+    @if (submission is null)
+    {
+        <div class="alert alert-danger">Submission not found.</div>
+    }
+    else
+    {
+        <div class="d-flex justify-content-between align-items-start mb-3">
+            <div>
+                <h1>@submission.Title</h1>
+                <div class="text-muted">
+                    by @submission.By, @submission.At.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC
+                    @if (submission.Form is not null)
+                    {
+                        <span> · from the form <code>@submission.Form</code></span>
+                    }
+                </div>
+            </div>
+            <span class="badge fs-6 @SubmissionList.StateClass(submission.State)" id="submission-state">@SubmissionList.StateLabel(submission.State)</span>
+        </div>
+
+        @if (submission.Note is not null)
+        {
+            <blockquote class="comment-quote mb-3">@submission.Note</blockquote>
+        }
+
+        @if (message is not null)
+        {
+            <div class="alert @(succeeded ? "alert-success" : "alert-danger")" id="submission-message">@message</div>
+        }
+
+        @foreach (var item in submission.Items)
+        {
+            var form = forms[item.Id];
+            <div class="card mb-4 submission-item" data-item="@item.Id">
+                <div class="card-header d-flex justify-content-between">
+                    <h5 class="mb-0">@item.Title</h5>
+                    <span class="text-muted small">@item.Id@(item.Source is null ? "" : $" · from {item.Source}")</span>
+                </div>
+                <div class="card-body">
+                    <div class="markdown-content mb-3">@((MarkupString)Markdown.ToHtml(item.Content, Pipeline))</div>
+
+                    @if (item.Decision is { } decision)
+                    {
+                        <div class="alert @(decision.Outcome is ItemOutcome.Rejected ? "alert-danger" : decision.Outcome is ItemOutcome.ChangesRequested ? "alert-info" : "alert-success") mb-0 item-decision">
+                            <strong>@OutcomeLabel(decision.Outcome)</strong> by @decision.By, @decision.At.ToUniversalTime().ToString("yyyy-MM-dd")
+                            @if (decision.Concept is not null)
+                            {
+                                <span>: <a href="/concept/@decision.Concept">@decision.Concept</a></span>
+                            }
+                            @if (decision.Reason is not null)
+                            {
+                                <div class="mt-1">@decision.Reason</div>
+                            }
+                        </div>
+                        @if (decision.Outcome == ItemOutcome.ChangesRequested && IsSubmitter && submission.State != SubmissionState.Withdrawn)
+                        {
+                            <div class="mt-3 revise-form">
+                                <input class="form-control mb-2" @bind="form.Title" />
+                                <textarea class="form-control mb-2" rows="5" @bind="form.Body"></textarea>
+                                <button class="btn btn-primary btn-sm" @onclick="() => Revise(item)" disabled="@busy">Send the revised item</button>
+                            </div>
+                        }
+                    }
+                    else if (CanDecide && submission.State != SubmissionState.Withdrawn)
+                    {
+                        var similar = Similar(item);
+                        @if (similar.Count > 0)
+                        {
+                            <div class="mb-3 small suggestions">
+                                <strong>Similar concepts</strong> <span class="text-muted">(from the bundle's search: check for a duplicate before adding a concept)</span>
+                                <ul class="mb-0">
+                                    @foreach (var hit in similar)
+                                    {
+                                        <li><a href="/concept/@hit.Concept.Id" target="_blank">@hit.Concept.Title</a> <span class="text-muted">@hit.Concept.Type · @hit.Concept.Id</span></li>
+                                    }
+                                </ul>
+                            </div>
+                        }
+                        <div class="decision-form">
+                            <select class="form-select form-select-sm mb-2 outcome" @bind="form.Outcome">
+                                <option value="@ItemOutcome.NewConcept">Accept as a new concept</option>
+                                <option value="@ItemOutcome.UpdateConcept">Accept as a change to a concept</option>
+                                <option value="@ItemOutcome.Link">Accept as a link between concepts</option>
+                                <option value="@ItemOutcome.Record">Keep on record, change nothing</option>
+                                <option value="@ItemOutcome.ChangesRequested">Ask the submitter for changes</option>
+                                <option value="@ItemOutcome.Rejected">Reject</option>
+                            </select>
+                            @switch (form.Outcome)
+                            {
+                                case ItemOutcome.NewConcept:
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-md-4"><input class="form-control form-control-sm" placeholder="Type" list="concept-types" @bind="form.Type" /></div>
+                                        <div class="col-md-8"><input class="form-control form-control-sm" placeholder="Title" @bind="form.Title" /></div>
+                                    </div>
+                                    <input class="form-control form-control-sm mb-2" placeholder="One-line description" @bind="form.Description" />
+                                    <textarea class="form-control form-control-sm mb-2" rows="6" @bind="form.Body"></textarea>
+                                    break;
+                                case ItemOutcome.UpdateConcept:
+                                    <input class="form-control form-control-sm mb-2" placeholder="Concept id" list="concept-ids" value="@form.Concept" @onchange="e => ChooseConcept(item, form, e.Value?.ToString())" />
+                                    <textarea class="form-control form-control-sm mb-2" rows="8" placeholder="The concept's new text" @bind="form.Body"></textarea>
+                                    break;
+                                case ItemOutcome.Link:
+                                    <div class="row g-2 mb-2">
+                                        <div class="col-md-6"><input class="form-control form-control-sm" placeholder="From concept id" list="concept-ids" @bind="form.Concept" /></div>
+                                        <div class="col-md-6"><input class="form-control form-control-sm" placeholder="To concept id" list="concept-ids" @bind="form.LinkTo" /></div>
+                                        <div class="col-md-6"><input class="form-control form-control-sm" placeholder="Link text" @bind="form.LinkText" /></div>
+                                        <div class="col-md-6"><input class="form-control form-control-sm" placeholder="Under the heading (Related)" @bind="form.Section" /></div>
+                                    </div>
+                                    break;
+                            }
+                            <input class="form-control form-control-sm mb-2 reason" placeholder="@(form.Outcome is ItemOutcome.Rejected or ItemOutcome.ChangesRequested ? "Why (the submitter sees this)" : "Note for the submitter (optional)")" @bind="form.Reason" />
+                            <button class="btn btn-primary btn-sm" @onclick="() => Decide(item)" disabled="@busy">Decide</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <span class="badge bg-warning text-dark">waiting for a reviewer</span>
+                        @if (BundleService.Can(Services.BundleRole.Reviewer) && IsSubmitter && BundleService.SignInRequired)
+                        {
+                            <span class="text-muted small ms-2">Another reviewer decides on your own submission.</span>
+                        }
+                    }
+                </div>
+            </div>
+        }
+
+        <datalist id="concept-types">
+            @foreach (var type in BundleService.GetConceptTypes())
+            {
+                <option value="@type"></option>
+            }
+        </datalist>
+        <datalist id="concept-ids">
+            @foreach (var id in BundleService.CurrentBundle?.Concepts.Keys.Order() ?? Enumerable.Empty<string>())
+            {
+                <option value="@id"></option>
+            }
+        </datalist>
+
+        <div class="card mb-4">
+            <div class="card-header"><h5 class="mb-0">Messages</h5></div>
+            <div class="card-body">
+                @foreach (var m in submission.Messages)
+                {
+                    <div class="mb-2"><strong>@m.By</strong> <span class="text-muted small">@m.At.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC</span><div class="comment-text">@m.Text</div></div>
+                }
+                <div class="input-group input-group-sm">
+                    <input class="form-control" placeholder="Write to the @(IsSubmitter ? "reviewers" : "submitter")…" @bind="newMessage" @bind:event="oninput" />
+                    <button class="btn btn-outline-secondary" @onclick="Send" disabled="@(busy || string.IsNullOrWhiteSpace(newMessage))">Send</button>
+                </div>
+            </div>
+        </div>
+
+        @if (IsSubmitter && submission.State is SubmissionState.Open or SubmissionState.ChangesRequested)
+        {
+            <button class="btn btn-outline-danger btn-sm mb-4" @onclick="Withdraw" disabled="@busy">Withdraw the submission</button>
+        }
+    }
+</div>
+
+@code {
+    private sealed class ItemForm
+    {
+        public ItemOutcome Outcome { get; set; } = ItemOutcome.NewConcept;
+        public string? Type { get; set; }
+        public string? Title { get; set; }
+        public string? Description { get; set; }
+        public string? Body { get; set; }
+        public string? Concept { get; set; }
+        public string? LinkTo { get; set; }
+        public string? LinkText { get; set; }
+        public string? Section { get; set; }
+        public string? Reason { get; set; }
+    }
+
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
+
+    [Parameter]
+    public string SubmissionId { get; set; } = "";
+
+    private Submission? submission;
+    private readonly Dictionary<string, ItemForm> forms = [];
+    private readonly Dictionary<string, IReadOnlyList<SearchHit>> similar = [];
+    private string? newMessage;
+    private bool busy;
+    private string? message;
+    private bool succeeded;
+
+    private bool IsSubmitter => submission?.By == BundleService.Actor;
+
+    // With sign-in on, nobody decides on their own submission.
+    private bool CanDecide => BundleService.Can(Services.BundleRole.Reviewer) && !(BundleService.SignInRequired && IsSubmitter);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await BundleService.InitializeAsync();
+        Load();
+        if (!RendererInfo.IsInteractive)
+        {
+            BundleService.Audit("submission", SubmissionId, outcome: submission is null ? "not-found" : "ok");
+        }
+    }
+
+    private void Load()
+    {
+        submission = null;
+        if (BundleService.BundlePath is not { } root || !BundleService.Can(Services.BundleRole.Contributor))
+        {
+            return;
+        }
+
+        var found = Submissions.Find(root, SubmissionId);
+        // Someone else's submission looks like one that doesn't exist.
+        submission = found is not null && (found.By == BundleService.Actor || BundleService.Can(Services.BundleRole.Reviewer)) ? found : null;
+        var formType = submission?.Form is { } formId ? BundleForm.Load(root).FirstOrDefault(f => f.Id == formId)?.Type : null;
+        foreach (var item in submission?.Items ?? [])
+        {
+            if (!forms.ContainsKey(item.Id) || item.IsWaiting is false)
+            {
+                forms[item.Id] = new ItemForm
+                {
+                    Title = item.Title,
+                    Body = item.Content,
+                    Type = formType ?? Submissions.SuggestedType(Similar(item)),
+                };
+            }
+        }
+    }
+
+    private IReadOnlyList<SearchHit> Similar(SubmissionItem item)
+    {
+        if (!similar.TryGetValue(item.Id, out var hits))
+        {
+            hits = BundleService.CurrentBundle is { } bundle ? Submissions.Similar(bundle, item, DateTimeOffset.UtcNow) : [];
+            similar[item.Id] = hits;
+        }
+
+        return hits;
+    }
+
+    private void ChooseConcept(SubmissionItem item, ItemForm form, string? id)
+    {
+        form.Concept = id?.Trim();
+        if (form.Concept is { Length: > 0 } chosen && BundleService.CurrentBundle?.Concepts.TryGetValue(chosen, out var concept) == true)
+        {
+            form.Body = concept.Body.TrimEnd() + "\n\n" + item.Content;
+        }
+    }
+
+    private void Decide(SubmissionItem item)
+    {
+        if (!CanDecide)
+        {
+            return;
+        }
+
+        var form = forms[item.Id];
+        Run("decide", item.Id, root => Submissions.Decide(root, SubmissionId, item.Id, new DecisionRequest(form.Outcome, form.Reason)
+        {
+            Type = form.Type,
+            Title = form.Title,
+            Description = form.Description,
+            Body = form.Body,
+            Concept = form.Concept,
+            LinkTo = form.LinkTo,
+            LinkText = form.LinkText,
+            Section = form.Section,
+        }, BundleService.Actor, DateTime.UtcNow));
+        BundleService.ReloadBundle();
+    }
+
+    private void Revise(SubmissionItem item) =>
+        Run("revise", item.Id, root => Submissions.Revise(root, SubmissionId, item.Id, forms[item.Id].Title ?? "", forms[item.Id].Body ?? "", BundleService.Actor, DateTime.UtcNow));
+
+    private void Withdraw() => Run("withdraw", null, root => Submissions.Withdraw(root, SubmissionId, BundleService.Actor, DateTime.UtcNow));
+
+    private void Send()
+    {
+        Run("message", null, root => Submissions.Message(root, SubmissionId, newMessage ?? "", BundleService.Actor, DateTime.UtcNow));
+        if (succeeded)
+        {
+            newMessage = null;
+        }
+    }
+
+    private void Run(string action, string? item, Func<string, SubmissionResult> change)
+    {
+        if (submission is null || BundleService.BundlePath is not { } root)
+        {
+            return;
+        }
+
+        busy = true;
+        var result = change(root);
+        BundleService.Audit(action, SubmissionId, detail: item, outcome: result.Success ? "ok" : "failed");
+        succeeded = result.Success;
+        message = result.Message;
+        busy = false;
+        Load();
+    }
+
+    private static string OutcomeLabel(ItemOutcome outcome) => outcome switch
+    {
+        ItemOutcome.NewConcept => "Accepted as a new concept",
+        ItemOutcome.UpdateConcept => "Accepted as a change",
+        ItemOutcome.Link => "Accepted as a link",
+        ItemOutcome.Record => "Kept on record",
+        ItemOutcome.Rejected => "Rejected",
+        _ => "Changes requested",
+    };
+}

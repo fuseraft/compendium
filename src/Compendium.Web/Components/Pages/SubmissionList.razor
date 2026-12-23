@@ -1,0 +1,86 @@
+@page "/submissions"
+@rendermode InteractiveServer
+@using Compendium.Okf
+@inject Services.BundleService BundleService
+
+<PageTitle>Submissions - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center">
+        <h1>Submissions</h1>
+        @if (BundleService.Can(Services.BundleRole.Contributor))
+        {
+            <a class="btn btn-primary" href="/submit">Submit something</a>
+        }
+    </div>
+    <p class="text-muted">@(BundleService.Can(Services.BundleRole.Reviewer) ? "Everything contributors have submitted to this bundle." : "What you've submitted, and what reviewers decided.")</p>
+
+    @if (!BundleService.Can(Services.BundleRole.Contributor))
+    {
+        <div class="alert alert-secondary">You need the Contributor role in this bundle to see submissions.</div>
+    }
+    else if (submissions.Count == 0)
+    {
+        <div class="alert alert-info">No submissions yet.</div>
+    }
+    else
+    {
+        <div class="btn-group btn-group-sm mb-3">
+            <button class="btn @(waitingOnly ? "btn-secondary" : "btn-outline-secondary")" @onclick="() => waitingOnly = true">Waiting (@submissions.Count(Waiting))</button>
+            <button class="btn @(!waitingOnly ? "btn-secondary" : "btn-outline-secondary")" @onclick="() => waitingOnly = false">All (@submissions.Count)</button>
+        </div>
+        <ul class="list-group" id="submissions">
+            @foreach (var submission in submissions.Where(s => !waitingOnly || Waiting(s)))
+            {
+                <li class="list-group-item">
+                    <a href="/submissions/@submission.Id"><strong>@submission.Title</strong></a>
+                    <span class="badge @StateClass(submission.State) ms-2">@StateLabel(submission.State)</span>
+                    <div class="small text-muted">
+                        @submission.By, @submission.At.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC ·
+                        @submission.Items.Count item@(submission.Items.Count == 1 ? "" : "s"), @submission.Items.Count(i => i.IsWaiting) waiting
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<Submission> submissions = [];
+    private bool waitingOnly = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await BundleService.InitializeAsync();
+        if (BundleService.BundlePath is { } root && BundleService.Can(Services.BundleRole.Contributor))
+        {
+            var reviewer = BundleService.Can(Services.BundleRole.Reviewer);
+            submissions = [.. Submissions.All(root).Where(s => reviewer || s.By == BundleService.Actor)];
+            // A submitter's own list starts with everything, so decisions on their work show.
+            waitingOnly = reviewer;
+        }
+
+        if (!RendererInfo.IsInteractive)
+        {
+            BundleService.Audit("submissions");
+        }
+    }
+
+    private static bool Waiting(Submission s) => s.State is SubmissionState.Open;
+
+    internal static string StateLabel(SubmissionState state) => state switch
+    {
+        SubmissionState.Open => "waiting for review",
+        SubmissionState.ChangesRequested => "changes requested",
+        SubmissionState.Closed => "decided",
+        _ => "withdrawn",
+    };
+
+    internal static string StateClass(SubmissionState state) => state switch
+    {
+        SubmissionState.Open => "bg-warning text-dark",
+        SubmissionState.ChangesRequested => "bg-info text-dark",
+        SubmissionState.Closed => "bg-success",
+        _ => "bg-secondary",
+    };
+}

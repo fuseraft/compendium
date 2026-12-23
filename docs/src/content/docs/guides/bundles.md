@@ -18,6 +18,8 @@ my-catalog/
 ├── log.md                    every change, newest first
 ├── .compendium/config.json   the bundle spec (optional)
 ├── .compendium/comments/     comments on concepts (see Review)
+├── .compendium/submissions/  submissions waiting for review, and decided ones
+├── .compendium/forms/        forms for submitting (optional)
 ├── references/               copies of ingested source files
 └── systems/
     └── example-system.md     a concept

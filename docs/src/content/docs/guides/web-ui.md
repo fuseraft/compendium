@@ -30,6 +30,7 @@ Then open <http://localhost:5050>. It's meant for the person running it. Read
 | **Home** | The loaded bundle's concepts. Filter them by type, or search: results come best match first, each with the passage that matched (see [how search ranks](/compendium/guides/chat/#how-search-ranks)). Stale concepts are marked. Open one to read it: the concept page shows its trust tier, a warning once it's stale, the concepts that link to it, and its [comments](/compendium/guides/review/#comments-and-corrections). |
 | **Chat** | Ask the agent about the bundle. Read-only. Each answer lists the concepts the agent read, with their trust. See [Chat](/compendium/guides/chat/). |
 | **Ingest** | Upload files, ingest a local directory, or have the agent analyze a git repository. See [Ingestion](/compendium/guides/ingestion/#from-the-web-ui). |
+| **Submissions** | Contributors submit text, files or a form, and follow what reviewers decided; reviewers decide on each item. See [Submissions](/compendium/guides/submissions/). |
 | **Review** | Approve or delete drafts, and see the bundle's open comments, corrections and review requests. See [Review](/compendium/guides/review/). |
 | **History** | With [history](/compendium/guides/review/#history) on, the bundle's recent changes and its deleted concepts. Each concept's page also has a **History** card to compare versions and restore one. |
 | **New Bundle** | Create a bundle, like `compendium new`, and open it. Not shown when folder access is off. |

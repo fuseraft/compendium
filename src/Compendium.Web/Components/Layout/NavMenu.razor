@@ -32,6 +32,15 @@
         </div>
         }
 
+        @if (BundleService.Can(Services.BundleRole.Contributor))
+        {
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="submissions">
+                <span class="bi bi-inbox-nav-menu" aria-hidden="true"></span> Submissions
+            </NavLink>
+        </div>
+        }
+
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="review">
                 <span class="bi bi-check-circle-fill-nav-menu" aria-hidden="true"></span> Review
