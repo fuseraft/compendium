@@ -92,6 +92,31 @@ A flag is an entry in `log.md` with the reason. It doesn't change the concept:
 
 Search `log.md` for **Flag** to find them.
 
+## Comments and corrections
+
+Added in v0.3.0. Anyone who can read a concept can leave one of three things on its page, under
+**Comments**:
+
+- a **comment**, on the whole concept or on a passage of it;
+- a **suggested correction**: the passage to replace and the text to put in its place;
+- a **review request**, which is also recorded as a [flag](#flags).
+
+To quote a passage, select it in the concept and click **Quote the text I selected**.
+
+Comments never change the concept. Anyone can reply. The person who wrote a comment, or a
+contributor, can resolve it. A contributor can **accept** a correction: Compendium replaces the
+passage in the concept's markdown, and the concept goes back to `draft` without `verified`, like any
+other edit, so a reviewer approves it again. If the passage has changed since, or isn't written
+exactly that way in the markdown (a link or emphasis in the middle of it, say), Compendium won't
+guess: edit the concept by hand and resolve the comment. **Decline** closes a correction without
+changing anything.
+
+The **Review** page lists every open comment, correction and review request in the bundle.
+
+Comments are kept beside the concepts in `.compendium/comments/`, one JSON file per concept, so the
+bundle stays plain OKF for every other tool. With [history](#history) on, each comment, reply and
+decision is a commit too.
+
 ## Keeping it honest
 
 - Changing a concept's body puts it back to `draft` and removes `verified`, so an edit always

@@ -61,13 +61,15 @@ public partial class SignInTests : IDisposable
     private static HttpClient Client(WebApplicationFactory<Program> factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
 
-    private async Task SignIn(HttpClient client, params string[] groups)
+    private Task SignIn(HttpClient client, params string[] groups) => SignInAs(client, "jdoe@agency.gov", groups);
+
+    private async Task SignInAs(HttpClient client, string name, params string[] groups)
     {
         var login = await client.GetAsync("/saml/login?returnUrl=/");
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
         var (requestId, relay) = TestIdp.ReadLoginRedirect(login.Headers.Location!.ToString());
 
-        var acs = await client.PostAsync("/saml/acs", new FormUrlEncodedContent(_idp.Response(requestId, relay, groups: groups)));
+        var acs = await client.PostAsync("/saml/acs", new FormUrlEncodedContent(_idp.Response(requestId, relay, name, groups: groups)));
 
         Assert.Equal(HttpStatusCode.Redirect, acs.StatusCode);
         Assert.Equal("/", acs.Headers.Location!.ToString());
@@ -189,6 +191,46 @@ public partial class SignInTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
         Assert.Equal("human:jdoe@agency.gov <jdoe@agency.gov>|Compendium", TestGit.Run(hr, "log", "-1", "--format=%an <%ae>|%cn").Trim());
         Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync("/api/history/systems/billing-service?bundle=hr")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AReaderCommentsButOnlyAContributorAcceptsACorrection()
+    {
+        await using var factory = Factory();
+        using var reader = Client(factory);
+        using var contributor = Client(factory);
+        await SignIn(reader, HrReaders);
+        await SignIn(contributor, HrContributors);
+        const string url = "/api/comments/systems/billing-service?bundle=hr";
+
+        var created = await reader.PostAsync(url, Json("""{"kind":"correction","quote":"issues invoices","suggestion":"issues and voids invoices"}"""));
+        var id = System.Text.Json.JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetString();
+        var readerAccepts = await reader.PostAsync($"{url}&thread={id}", Json("""{"action":"accept"}"""));
+        var contributorAccepts = await contributor.PostAsync($"{url}&thread={id}", Json("""{"action":"accept"}"""));
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, readerAccepts.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, contributorAccepts.StatusCode);
+        Assert.Contains("issues and voids invoices", await File.ReadAllTextAsync(Path.Combine(_dir, "hr", "systems", "billing-service.md")));
+    }
+
+    [Fact]
+    public async Task OnlyItsAuthorOrAContributorClosesAComment()
+    {
+        await using var factory = Factory();
+        using var author = Client(factory);
+        using var other = Client(factory);
+        await SignIn(author, HrReaders);
+        await SignInAs(other, "ann@agency.gov", HrReaders);
+        const string url = "/api/comments/systems/billing-service?bundle=hr";
+        var created = await author.PostAsync(url, Json("""{"text":"Who owns this?"}"""));
+        var id = System.Text.Json.JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetString();
+
+        var otherCloses = await other.PostAsync($"{url}&thread={id}", Json("""{"action":"close"}"""));
+        var authorCloses = await author.PostAsync($"{url}&thread={id}", Json("""{"action":"close"}"""));
+
+        Assert.Equal(HttpStatusCode.Forbidden, otherCloses.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, authorCloses.StatusCode);
     }
 
     [Fact]

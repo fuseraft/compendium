@@ -29,6 +29,16 @@
             document.getElementById(id)?.requestSubmit();
         };
 
+        // The text a reader selected inside an element, for quoting it in a comment.
+        window.compendiumSelection = function(selector) {
+            const selection = window.getSelection();
+            const within = document.querySelector(selector);
+            if (!selection || selection.rangeCount === 0 || !within || !within.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+                return '';
+            }
+            return selection.toString();
+        };
+
         // Download file helper for chat transcript saving
         window.downloadFile = function(filename, content) {
             const blob = new Blob([content], { type: 'text/markdown' });

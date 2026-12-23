@@ -26,6 +26,27 @@
     }
     else
     {
+        @if (openComments.Count > 0)
+        {
+            <div class="card mb-4" id="open-comments">
+                <div class="card-header"><h5 class="mb-0">Open comments, corrections and review requests</h5></div>
+                <ul class="list-group list-group-flush">
+                    @foreach (var thread in openComments)
+                    {
+                        <li class="list-group-item">
+                            <span class="badge @(thread.Kind switch { CommentKind.Correction => "bg-info text-dark", CommentKind.ReviewRequest => "bg-warning text-dark", _ => "bg-secondary" }) me-1">@(thread.Kind switch { CommentKind.Correction => "correction", CommentKind.ReviewRequest => "review request", _ => "comment" })</span>
+                            <a href="/concept/@thread.Concept#comments">@(Draft(thread.Concept)?.Title ?? thread.Concept)</a>
+                            <span class="text-muted small ms-2">@thread.By, @thread.At.ToUniversalTime().ToString("yyyy-MM-dd")</span>
+                            @if (thread.Text.Length > 0)
+                            {
+                                <div class="small text-truncate">@thread.Text</div>
+                            }
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+
         @if (draftConcepts.Count == 0)
         {
             <div class="alert alert-success">
@@ -132,6 +153,7 @@
 
 @code {
     private List<Concept> draftConcepts = new();
+    private IReadOnlyList<CommentThread> openComments = [];
     private HashSet<string> processedConcepts = new();
     private bool isProcessing = false;
     private string? errorMessage = null;
@@ -147,6 +169,7 @@
         if (BundleService.CurrentBundle == null)
             return;
 
+        openComments = BundleService.BundlePath is { } root ? ConceptComments.Open(root) : [];
         draftConcepts = BundleService.CurrentBundle.Concepts.Values
             .Where(c => c.Status.Equals("draft", StringComparison.OrdinalIgnoreCase))
             .OrderBy(c => c.Id)

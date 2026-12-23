@@ -76,6 +76,10 @@
     [Parameter]
     public EventCallback OnRestored { get; set; }
 
+    /// <summary>Changes whenever the page changed the concept or its comments, so the list reloads.</summary>
+    [Parameter]
+    public int Revision { get; set; }
+
     private IReadOnlyList<HistoryEntry>? entries;
     private string? problem;
     private HistoryEntry? selected;
@@ -147,6 +151,10 @@
         "delete" => "Deleted",
         "restore" => "Restored",
         "ingest" => "Imported",
+        "comment" => "Commented",
+        "reply" => "Replied to a comment",
+        "resolve" => "Closed a comment",
+        "accept" => "Accepted a correction",
         _ => "Committed",
     };
 }
