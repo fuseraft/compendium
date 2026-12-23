@@ -20,6 +20,7 @@ my-catalog/
 ├── .compendium/comments/     comments on concepts (see Review)
 ├── .compendium/submissions/  submissions waiting for review, and decided ones
 ├── .compendium/forms/        forms for submitting (optional)
+├── .compendium/releases/     sanitized copies drafted for a lower-level bundle
 ├── references/               copies of ingested source files
 └── systems/
     └── example-system.md     a concept

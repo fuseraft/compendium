@@ -52,6 +52,20 @@ public sealed class BundleService(
 
     public bool Can(BundleRole role) => Role >= role;
 
+    public bool IsReleaseAuthority => !SessionEnded && Current is { } current && access.IsReleaseAuthority(_user, current);
+
+    public IReadOnlyList<BundleEntry> ReleaseTargets => !SessionEnded && Current is { } current ? access.ReleaseTargets(_user, current) : [];
+
+    /// <summary>
+    /// The bundle a release from here goes to, if it's still served with a lower level. Unlike <see cref="ReleaseTargets"/>,
+    /// it doesn't need the user to read it: an authority approves what leaves, not what's already there.
+    /// </summary>
+    public BundleEntry? ReleaseTargetEntry(string id) =>
+        Current is { Level: { } level } && access.Catalog.Find(id) is { } target && target.Level < level ? target : null;
+
+    /// <summary>Reloads another bundle after a change written to it from here, such as a released copy.</summary>
+    public void ReloadBundle(BundleEntry entry) => access.Catalog.Reload(entry);
+
     public bool Has(GlobalRole role) => !SessionEnded && access.Has(_user, role);
 
     // A circuit outlives the cookie that started it; once the session is over it stops showing content.

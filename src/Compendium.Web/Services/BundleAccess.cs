@@ -70,6 +70,9 @@ public interface IBundleAccessPolicy
     BundleRole? RoleIn(ClaimsPrincipal user, BundleEntry bundle);
 
     bool Has(ClaimsPrincipal user, GlobalRole role);
+
+    /// <summary>Whether the user approves sanitized copies of <paramref name="bundle"/>'s content.</summary>
+    bool IsReleaseAuthority(ClaimsPrincipal user, BundleEntry bundle);
 }
 
 /// <summary>The policy for a single-user local server: whoever reaches it may do everything.</summary>
@@ -78,6 +81,8 @@ public sealed class OpenAccessPolicy : IBundleAccessPolicy
     public BundleRole? RoleIn(ClaimsPrincipal user, BundleEntry bundle) => BundleRole.Curator;
 
     public bool Has(ClaimsPrincipal user, GlobalRole role) => true;
+
+    public bool IsReleaseAuthority(ClaimsPrincipal user, BundleEntry bundle) => true;
 }
 
 /// <summary>Roles from the groups a signed-in user belongs to. Anyone not signed in may do nothing.</summary>
@@ -97,6 +102,9 @@ public sealed class MembershipAccessPolicy(AuthSettings settings) : IBundleAcces
         var memberships = AuthClaims.Memberships(user);
         return holders.Any(memberships.Contains);
     }
+
+    public bool IsReleaseAuthority(ClaimsPrincipal user, BundleEntry bundle) =>
+        user.Identity?.IsAuthenticated == true && bundle.ReleaseAuthorities.Any(AuthClaims.Memberships(user).Contains);
 }
 
 /// <summary>The catalog as one user may see it. A bundle they can't read looks exactly like one that doesn't exist.</summary>
@@ -113,4 +121,10 @@ public sealed class BundleAccess(BundleCatalog catalog, IBundleAccessPolicy poli
     public BundleRole? RoleIn(ClaimsPrincipal user, BundleEntry bundle) => policy.RoleIn(user, bundle);
 
     public bool Has(ClaimsPrincipal user, GlobalRole role) => policy.Has(user, role);
+
+    public bool IsReleaseAuthority(ClaimsPrincipal user, BundleEntry bundle) => policy.IsReleaseAuthority(user, bundle);
+
+    /// <summary>The bundles, among those the user can read, that <paramref name="source"/>'s content may be released to.</summary>
+    public IReadOnlyList<BundleEntry> ReleaseTargets(ClaimsPrincipal user, BundleEntry source) =>
+        source.Level is { } level ? [.. Available(user).Where(e => e.Level < level)] : [];
 }

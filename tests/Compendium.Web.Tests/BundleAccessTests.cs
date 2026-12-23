@@ -45,6 +45,8 @@ public partial class BundleAccessTests : IDisposable
         public BundleRole? RoleIn(ClaimsPrincipal user, BundleEntry bundle) => bundle.Id == "secret" ? null : BundleRole.Curator;
 
         public bool Has(ClaimsPrincipal user, GlobalRole role) => true;
+
+        public bool IsReleaseAuthority(ClaimsPrincipal user, BundleEntry bundle) => true;
     }
 
     private WebApplicationFactory<Program> Factory(bool allowFolderAccess = false, bool withOther = true) =>

@@ -41,6 +41,11 @@ public static partial class BundleHistory
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> Gates = new(StringComparer.Ordinal);
 
+    /// <summary>Runs a change that spans bundles, taking their locks in one order so two such changes can't wait on each other.</summary>
+    public static T Exclusive<T>(IEnumerable<string> bundleRoots, Func<T> change) =>
+        bundleRoots.Select(Path.GetFullPath).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Reverse()
+            .Aggregate(change, (inner, root) => () => Exclusive(root, inner))();
+
     /// <summary>Runs one change at a time per bundle, so a commit holds exactly the change it describes.</summary>
     public static T Exclusive<T>(string bundleRoot, Func<T> change)
     {

@@ -1,0 +1,56 @@
+@page "/releases"
+@rendermode InteractiveServer
+@using Compendium.Okf
+@inject Services.BundleService BundleService
+
+<PageTitle>Releases - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <h1>Releases</h1>
+    <p class="text-muted">
+        Sanitized copies of this bundle's concepts, for a bundle with a lower level.
+        @(BundleService.IsReleaseAuthority ? "You approve them, except the ones you drafted." : "A release authority approves each one before it leaves.")
+        To draft one, open a concept and choose <strong>Release a sanitized copy</strong>.
+    </p>
+
+    @if (releases.Count == 0)
+    {
+        <div class="alert alert-info">No releases yet.</div>
+    }
+    else
+    {
+        <ul class="list-group" id="releases">
+            @foreach (var release in releases)
+            {
+                <li class="list-group-item">
+                    <a href="/releases/@release.Id"><strong>@release.Title</strong></a>
+                    <span class="badge @StateClass(release.State) ms-2">@release.State.ToString().ToLowerInvariant()</span>
+                    <div class="small text-muted">
+                        from <code>@release.Source</code> to @release.Target · @release.By, @release.At.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<Release> releases = [];
+
+    public static string StateClass(ReleaseState state) => state switch
+    {
+        ReleaseState.Approved => "bg-success",
+        ReleaseState.Rejected => "bg-danger",
+        _ => "bg-warning text-dark",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await BundleService.InitializeAsync();
+        if (BundleService.BundlePath is { } root && (BundleService.Can(Services.BundleRole.Contributor) || BundleService.IsReleaseAuthority))
+        {
+            releases = [.. Releases.All(root).Where(r => r.By == BundleService.Actor || BundleService.IsReleaseAuthority)];
+            BundleService.Audit("releases");
+        }
+    }
+}

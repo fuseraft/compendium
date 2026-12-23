@@ -105,7 +105,7 @@ public sealed record AuthSettings(
 
     /// <summary>Every group or app role the configuration mentions; a session keeps only these.</summary>
     public IReadOnlySet<string> MentionedMemberships(BundleCatalog catalog) =>
-        catalog.Entries.SelectMany(e => e.Roles.All).Concat(Administrators).Concat(Auditors)
+        catalog.Entries.SelectMany(e => e.Roles.All.Concat(e.ReleaseAuthorities)).Concat(Administrators).Concat(Auditors)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     private static string Required(IConfigurationSection section, string key) =>

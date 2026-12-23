@@ -352,6 +352,50 @@ Content-Type: application/json
 | `withdraw` | The submitter | |
 | `message` | The submitter or a reviewer | `text` |
 
+## Releases
+
+Added in v0.3.0. Sanitized copies of a bundle's concepts for a bundle with a lower level; see
+[Releasing to a lower level](/compendium/guides/web-ui/#releasing-to-a-lower-level). The bundle in the
+query is always the one the content comes from. The drafter sees their own releases, and a release
+authority for the bundle sees all of them; anyone else gets `404`.
+
+```http
+GET /api/releases?bundle=program-x
+GET /api/releases/r-9c01d2e4f5a6?bundle=program-x
+```
+
+```json
+{
+  "id": "r-9c01d2e4f5a6", "source": "systems/tracker", "target": "engineering",
+  "type": "System", "title": "Tracking service", "description": "", "body": "A service tracks objects.",
+  "by": "human:dee@agency.gov", "at": "…", "note": "Grid and sensor removed.",
+  "state": "approved", "decidedBy": "human:ray@agency.gov", "decidedAt": "…", "released": "system/tracking-service"
+}
+```
+
+`state` is `pending`, `approved` or `rejected`.
+
+```http
+POST /api/releases?bundle=program-x
+Content-Type: application/json
+
+{ "concept": "systems/tracker", "target": "engineering", "type": "System", "title": "Tracking service",
+  "description": "", "body": "A service tracks objects.", "note": "Grid and sensor removed." }
+```
+
+Needs the Contributor role. `target` must be a bundle with a lower level that the caller can read;
+otherwise the answer is `400`. Answers `201` with the release.
+
+```http
+POST /api/releases/r-9c01d2e4f5a6?bundle=program-x
+Content-Type: application/json
+
+{ "action": "approve" }
+```
+
+`action` is `approve`, or `reject` with a `reason`. Only a release authority for the bundle decides,
+and with sign-in on, never on a release they drafted (`403`).
+
 ## Errors
 
 Errors are JSON with an `error`, and sometimes the concept `id` or `details`:
