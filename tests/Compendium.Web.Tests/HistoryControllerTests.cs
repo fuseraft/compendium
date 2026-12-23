@@ -37,7 +37,7 @@ public class HistoryControllerTests : IDisposable
     {
         _client.Dispose();
         _factory.Dispose();
-        Directory.Delete(_bundleRoot, recursive: true);
+        TestGit.DeleteTree(_bundleRoot);
     }
 
     private static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");

@@ -64,9 +64,25 @@ public class IngestionPipelineTests
         }
         finally
         {
-            Directory.Delete(sourceDir, recursive: true);
-            Directory.Delete(bundleDir, recursive: true);
+            DeleteTree(sourceDir);
+            DeleteTree(bundleDir);
         }
+    }
+
+    /// <summary>Deletes a folder that may hold a git repository: git writes its objects read-only, which Windows won't delete.</summary>
+    private static void DeleteTree(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(path, recursive: true);
     }
 
     private static string Git(string directory, params string[] arguments)

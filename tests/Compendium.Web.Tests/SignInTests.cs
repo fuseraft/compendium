@@ -31,7 +31,7 @@ public partial class SignInTests : IDisposable
     public void Dispose()
     {
         _idp.Dispose();
-        Directory.Delete(_dir, recursive: true);
+        TestGit.DeleteTree(_dir);
     }
 
     private string AuditDir => Path.Combine(_dir, "audit");

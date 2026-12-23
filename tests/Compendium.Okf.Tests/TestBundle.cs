@@ -28,5 +28,21 @@ internal sealed class TestBundle : IDisposable
     public static string Concept(string title, string description = "", string body = "", string extra = "") =>
         $"---\ntype: System\ntitle: {title}\ndescription: {description}\n{extra}---\n\n{body}\n";
 
-    public void Dispose() => Directory.Delete(Root, recursive: true);
+    public void Dispose() => DeleteTree(Root);
+
+    /// <summary>Deletes a folder that may hold a git repository: git writes its objects read-only, which Windows won't delete.</summary>
+    public static void DeleteTree(string path)
+    {
+        if (!Directory.Exists(path))
+        {
+            return;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(path, recursive: true);
+    }
 }
