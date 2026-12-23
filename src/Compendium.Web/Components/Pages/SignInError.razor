@@ -1,0 +1,27 @@
+@page "/sign-in-error"
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+
+<PageTitle>Sign-in failed - Compendium</PageTitle>
+
+<div class="container mt-5">
+    <h1>Sign-in didn't work</h1>
+    <p>@Message</p>
+    <a href="/saml/login" class="btn btn-primary">Try again</a>
+</div>
+
+@code {
+    [SupplyParameterFromQuery]
+    public string? Reason { get; set; }
+
+    // Only fixed messages: nothing from the query string is shown.
+    private string Message => Enum.TryParse<Services.SignInFailure>(Reason, out var failure) ? failure switch
+    {
+        Services.SignInFailure.Refused => "Your organization's sign-in service didn't sign you in.",
+        Services.SignInFailure.Expired => "The sign-in took too long or was started elsewhere. Start again from here.",
+        Services.SignInFailure.Unsolicited => "That sign-in wasn't started from Compendium. Start again from here.",
+        Services.SignInFailure.NoName => "Your organization's sign-in service didn't say who you are. Ask an administrator to check the user name claim.",
+        Services.SignInFailure.TooManyGroups => "Your account belongs to too many groups for the sign-in service to list. Ask an administrator to assign the Compendium groups to the application in Entra ID, so only those are sent.",
+        Services.SignInFailure.Unavailable => "Compendium couldn't reach your organization's sign-in service. Try again in a few minutes.",
+        _ => "The sign-in response couldn't be verified.",
+    } : "The sign-in response couldn't be verified.";
+}

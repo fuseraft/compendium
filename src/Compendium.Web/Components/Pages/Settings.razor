@@ -10,6 +10,12 @@
 <div class="container mt-4">
     <h1 class="mb-4">Settings</h1>
 
+    @if (!BundleService.Has(Services.GlobalRole.Administrator))
+    {
+        <div class="alert alert-info">Administrators change the server's settings.</div>
+    }
+    else
+    {
     <div class="row">
         <div class="col-md-8">
             <div class="card mb-4">
@@ -54,7 +60,7 @@
                                class="form-control"
                                id="apiKey"
                                @bind="apiKey"
-                               placeholder="Enter API key (use 'not-used' for Ollama)"
+                               placeholder="@(hasSavedKey ? "Saved. Leave blank to keep it." : "Enter API key (use 'not-used' for Ollama)")"
                                disabled="@isLoadingModels" />
                         <div class="form-text">
                             For Ollama, any value works (e.g., <code>not-used</code>). For cloud providers, enter your API key.
@@ -62,7 +68,7 @@
                     </div>
 
                     <div class="mb-3">
-                        <button class="btn btn-secondary" @onclick="FetchModels" disabled="@(isLoadingModels || string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(apiKey))">
+                        <button class="btn btn-secondary" @onclick="FetchModels" disabled="@(isLoadingModels || string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(KeyToUse))">
                             @if (isLoadingModels)
                             {
                                 <span class="spinner-border spinner-border-sm me-2" role="status"></span>
@@ -183,6 +189,7 @@
             </div>
         </div>
     </div>
+    }
 </div>
 
 @code {
@@ -194,14 +201,18 @@
     private bool isSaving = false;
     private string? errorMessage = null;
     private string? successMessage = null;
+    private bool hasSavedKey;
 
-    protected override void OnInitialized()
+    // The saved key never goes to the browser: a blank field means "keep it".
+    private string KeyToUse => string.IsNullOrWhiteSpace(apiKey) && hasSavedKey ? LlmConfigService.ApiKey ?? "" : apiKey;
+
+    protected override async Task OnInitializedAsync()
     {
-        // Pre-fill with current config if available
+        await BundleService.InitializeAsync();
         if (LlmConfigService.IsConfigured)
         {
             baseUrl = LlmConfigService.BaseUrl ?? "";
-            apiKey = LlmConfigService.ApiKey ?? "";
+            hasSavedKey = !string.IsNullOrEmpty(LlmConfigService.ApiKey);
             modelName = LlmConfigService.ModelName ?? "";
         }
         else
@@ -214,7 +225,7 @@
 
     private async Task FetchModels()
     {
-        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(apiKey))
+        if (!BundleService.Has(Services.GlobalRole.Administrator) || string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(KeyToUse))
             return;
 
         isLoadingModels = true;
@@ -227,7 +238,7 @@
 
         try
         {
-            availableModels = await LlmConfigService.FetchAvailableModelsAsync(baseUrl, apiKey);
+            availableModels = await LlmConfigService.FetchAvailableModelsAsync(baseUrl, KeyToUse);
             successMessage = $"Found {availableModels.Count} model(s)!";
 
             // Auto-select first model if none selected
@@ -249,7 +260,8 @@
 
     private async Task SaveConfiguration()
     {
-        if (string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(apiKey) || string.IsNullOrWhiteSpace(modelName))
+        if (!BundleService.Has(Services.GlobalRole.Administrator)
+            || string.IsNullOrWhiteSpace(baseUrl) || string.IsNullOrWhiteSpace(KeyToUse) || string.IsNullOrWhiteSpace(modelName))
             return;
 
         isSaving = true;
@@ -261,7 +273,10 @@
 
         try
         {
-            await LlmConfigService.ConfigureAsync(baseUrl, apiKey, modelName);
+            await LlmConfigService.ConfigureAsync(baseUrl, KeyToUse, modelName);
+            BundleService.Audit("change-settings", detail: $"model provider {baseUrl}, model {modelName}");
+            hasSavedKey = true;
+            apiKey = "";
             var keyStore = LlmConfigService.GetKeyStoreInfo();
             successMessage = $"Configuration saved to {keyStore}! You can now use the chat interface.";
         }

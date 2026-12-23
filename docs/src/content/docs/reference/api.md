@@ -7,10 +7,15 @@ The [Web UI](/compendium/guides/web-ui/) serves a JSON API for its bundles, unde
 and `/api/concepts`. The examples assume it listens on `http://localhost:5050`.
 
 :::caution
-The API has no authentication: anyone who can reach it can change the bundle. See [Security](/compendium/security/).
+Without [sign-in](/compendium/guides/sign-in/), anyone who can reach the API can change every bundle. See [Security](/compendium/security/).
 :::
 
 Concept ids contain slashes and go in the path as they are: `/api/concepts/systems/billing-service`.
+
+With sign-in on, the API takes the signed-in browser session, answers `401` without one, and applies the
+caller's [role](/compendium/guides/sign-in/#roles) in the bundle: reading needs Reader, writing needs
+Contributor. A new concept always starts as a draft; another reviewer approves it. Writes are attributed to
+`human:<user name>`.
 
 ## Bundles
 
@@ -173,7 +178,9 @@ Errors are JSON with an `error`, and sometimes the concept `id` or `details`:
 | Status | When |
 |--------|------|
 | `400` | A required field is missing, a value is invalid, no bundle is loaded, or the server has several bundles and the call didn't name one. |
+| `401` | Sign-in is on and the call has no session. |
+| `403` | Your role in the bundle doesn't allow it, or a new concept wasn't a draft while sign-in is on. |
 | `404` | The concept or the bundle doesn't exist, or you can't use that bundle. |
 | `409` | Creating a concept whose id is taken. |
 
-Every write is attributed to `process:compendium-api/0.1` and recorded in `log.md`.
+Every write is attributed to `process:compendium-api/0.1`, or to the signed-in user, and recorded in `log.md`.

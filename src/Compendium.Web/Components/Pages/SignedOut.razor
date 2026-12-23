@@ -1,0 +1,10 @@
+@page "/signed-out"
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+
+<PageTitle>Signed out - Compendium</PageTitle>
+
+<div class="container mt-5">
+    <h1>You're signed out</h1>
+    <p>You're signed out of Compendium. You may still be signed in to your organization's account in this browser.</p>
+    <a href="/saml/login" class="btn btn-primary">Sign in again</a>
+</div>

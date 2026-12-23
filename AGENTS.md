@@ -39,7 +39,7 @@ docs/                  Astro + Starlight site → fuseraft.ai/compendium (pages 
 
 **Drafts until a person says otherwise.** Ingestion and agent writes are always `status: draft`. The agent has no tool that sets `stable` or `verified`; only `ConceptWriter.UpdateStatus` from the Web UI (actor `user:web-ui`) or the REST API does. `ConceptWriter.UpdateBody` sets `draft` and removes `verified`. Never weaken any of this.
 
-**Provenance.** Every write sets `generated: { by: <actor>, at: <utc> }`. Actors: `process:compendium-ingest/0.1`, `agent:compendium-agent/0.1`, `process:compendium-api/0.1`, `user:web-ui`. Every `ConceptWriter` write appends to `log.md` via `ConceptLog`.
+**Provenance.** Every write sets `generated: { by: <actor>, at: <utc> }`. Actors: `process:compendium-ingest/0.1`, `agent:compendium-agent/0.1`, `process:compendium-api/0.1`, `user:web-ui`, and `human:<name>` for a signed-in user. Every `ConceptWriter` write appends to `log.md` via `ConceptLog`.
 
 **Source content is untrusted.** `ConceptBuilder.ReservedKeys` stops source metadata from overwriting trust fields. The agent's instructions tell it to treat concept content as data. Keep both.
 
@@ -51,7 +51,7 @@ docs/                  Astro + Starlight site → fuseraft.ai/compendium (pages 
 
 **Bundles stay OKF.** A bundle must read correctly without Compendium. Compendium-only data lives in `.compendium/`.
 
-**The Web UI has no sign-in yet.** `AllowedHosts` defaults to loopback names (DNS-rebinding defense); don't widen the default.
+**Sign-in is opt-in.** Without `Compendium:Auth:Mode` the Web UI is single-user, and `AllowedHosts` defaults to loopback names (DNS-rebinding defense); don't widen the default. With `Saml`, every endpoint needs a signed-in user (fallback policy) except `/saml/*`, static assets and the pages marked `[AllowAnonymous]`; roles come from `MembershipAccessPolicy`; writes are attributed to `AuthClaims.Actor` (`human:<name>`); nobody approves their own draft (`BundleService.CanApprove`); and `AuditLog` records reads, writes and refusals. `AuthSettings.Validate` refuses settings that would protect nothing. Settings are administrator-only and the saved API key never goes to the browser.
 
 **A bundle is a security boundary.** The Web UI serves the bundles in `BundleCatalog` (`Compendium:Bundles`). Every page goes through the scoped `BundleService` and every API call through `BundleAccess`, which applies `IBundleAccessPolicy`; a bundle the user can't read answers exactly like one that doesn't exist. A page, chat or agent works in one bundle at a time. `BundleCatalog` refuses overlapping bundle folders (links resolved), and `BundleLoader` skips files that link out of the bundle. With `Compendium:AllowFolderAccess` off, nothing in the UI may take a server path. Reading or writing a bundle without going through these is a security bug.
 
@@ -78,7 +78,8 @@ docs/                  Astro + Starlight site → fuseraft.ai/compendium (pages 
 | A REST endpoint | `Compendium.Web.Tests`, `docs/.../reference/api.md` |
 | Frontmatter written by Compendium | `docs/.../guides/bundles.md` |
 | Security behavior | `.github/SECURITY.md`, `docs/.../security.md` |
-| A page that reads or writes a bundle | Use `BundleService` (call `InitializeAsync` first), never a path from the browser unless `AllowFolderAccess` |
+| A page that reads or writes a bundle | Use `BundleService` (call `InitializeAsync` first), never a path from the browser unless `AllowFolderAccess`; check `Can(role)` before a write, attribute it to `BundleService.Actor`, and `Audit` it |
+| An API action | Pass the role it needs and an audit action to `TryGetBundle`; `SignInTests` |
 | A Web setting | `docs/.../reference/configuration.md` |
 | A NuGet package | Keep `Microsoft.Agents.AI*` and `OpenAI` in step (Dependabot groups them) |
 

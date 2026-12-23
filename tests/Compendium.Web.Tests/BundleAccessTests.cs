@@ -42,7 +42,9 @@ public partial class BundleAccessTests : IDisposable
 
     private sealed class HideSecret : IBundleAccessPolicy
     {
-        public bool CanRead(ClaimsPrincipal user, BundleEntry bundle) => bundle.Id != "secret";
+        public BundleRole? RoleIn(ClaimsPrincipal user, BundleEntry bundle) => bundle.Id == "secret" ? null : BundleRole.Curator;
+
+        public bool Has(ClaimsPrincipal user, GlobalRole role) => true;
     }
 
     private WebApplicationFactory<Program> Factory(bool allowFolderAccess = false, bool withOther = true) =>

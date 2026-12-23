@@ -10,6 +10,10 @@ public sealed class BundleSelection
 {
     [PersistentState]
     public string? BundleId { get; set; }
+
+    // The circuit has no request of its own, so the audit log takes the address from the prerender.
+    [PersistentState]
+    public string? ClientIp { get; set; }
 }
 
 /// <summary>One user's view of the catalog in a page: the bundles they may read and the one they're working in.</summary>
@@ -17,7 +21,9 @@ public sealed class BundleService(
     BundleAccess access,
     BundleSelection selection,
     AuthenticationStateProvider authentication,
-    IHttpContextAccessor httpContext)
+    IHttpContextAccessor httpContext,
+    AuthSettings auth,
+    AuditLog audit)
 {
     public const string CookieName = "compendium-bundle";
 
@@ -25,11 +31,58 @@ public sealed class BundleService(
     private BundleEntry? _current;
     private bool _ready;
 
-    public IReadOnlyList<BundleEntry> Available => access.Available(_user);
-    public BundleEntry? Current => _current;
-    public Bundle? CurrentBundle => _current is null ? null : access.Catalog.Load(_current);
-    public string? BundlePath => _current?.Root;
+    public IReadOnlyList<BundleEntry> Available => SessionEnded ? [] : access.Available(_user);
+    public BundleEntry? Current => SessionEnded ? null : _current;
+    public Bundle? CurrentBundle => Current is { } current ? access.Catalog.Load(current) : null;
+    public string? BundlePath => Current?.Root;
     public bool AllowFolderAccess => access.Catalog.AllowFolderAccess;
+    public bool SignInRequired => auth.SignInRequired;
+    public bool AuditEnabled => audit.Enabled;
+
+    /// <summary>The signed-in user's name, or null without sign-in.</summary>
+    public string? UserName => auth.SignInRequired ? _user.Identity?.Name : null;
+
+    public string? UserDisplayName => _user.FindFirst(AuthClaims.DisplayName)?.Value ?? UserName;
+
+    /// <summary>Who this page's writes are attributed to.</summary>
+    public string Actor => AuthClaims.Actor(_user, "user:web-ui");
+
+    /// <summary>The user's role in the current bundle, or null.</summary>
+    public BundleRole? Role => Current is { } current ? access.RoleIn(_user, current) : null;
+
+    public bool Can(BundleRole role) => Role >= role;
+
+    public bool Has(GlobalRole role) => !SessionEnded && access.Has(_user, role);
+
+    // A circuit outlives the cookie that started it; once the session is over it stops showing content.
+    private bool SessionEnded => auth.SignInRequired && AuthClaims.IsExpired(_user, DateTimeOffset.UtcNow);
+
+    /// <summary>Approving needs the Reviewer role and someone else's draft: with sign-in on, nobody approves their own work.</summary>
+    public bool CanApprove(Concept concept) =>
+        Can(BundleRole.Reviewer) && !(auth.SignInRequired && GeneratedBy(concept) == Actor);
+
+    /// <summary>Rejecting a draft is a review; deleting reviewed work is a curator's call.</summary>
+    public bool CanDelete(Concept concept) =>
+        Can(string.Equals(concept.Status, "draft", StringComparison.OrdinalIgnoreCase) ? BundleRole.Reviewer : BundleRole.Curator);
+
+    public void Audit(string action, string? target = null, string? detail = null, string outcome = "ok") =>
+        audit.Write(new AuditEvent
+        {
+            At = DateTimeOffset.UtcNow,
+            Actor = AuthClaims.Who(_user) is "anonymous" && !auth.SignInRequired ? "local" : AuthClaims.Who(_user),
+            Action = action,
+            Outcome = outcome,
+            Bundle = _current?.Id,
+            Target = target,
+            Detail = detail,
+            Ip = selection.ClientIp,
+        });
+
+    public static string? GeneratedBy(Concept concept) =>
+        concept.Frontmatter.TryGetValue("generated", out var generated) && generated is IDictionary<object, object> map
+            && map.TryGetValue("by", out var by)
+            ? by?.ToString()
+            : null;
 
     /// <summary>Picks the user's bundle: the one they chose if they may still read it, otherwise the first they may.</summary>
     public async Task InitializeAsync()
@@ -40,6 +93,7 @@ public sealed class BundleService(
         }
 
         _user = (await authentication.GetAuthenticationStateAsync()).User;
+        selection.ClientIp ??= httpContext.HttpContext?.Connection.RemoteIpAddress?.ToString();
         // A prerender has the request and its cookie; the circuit that follows gets the id persisted from it.
         var chosen = selection.BundleId ?? httpContext.HttpContext?.Request.Cookies[CookieName];
         _current = access.Find(_user, chosen) ?? Available.FirstOrDefault();

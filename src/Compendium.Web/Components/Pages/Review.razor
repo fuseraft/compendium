@@ -89,15 +89,21 @@
                         @if (!processedConcepts.Contains(concept.Id))
                         {
                             <div class="btn-group">
-                                <button class="btn btn-success" @onclick="() => ApproveConcept(concept.Id)" disabled="@isProcessing">
-                                    ✓ Approve & Mark Stable
-                                </button>
+                                @if (BundleService.CanApprove(concept))
+                                {
+                                    <button class="btn btn-success" @onclick="() => ApproveConcept(concept.Id)" disabled="@isProcessing">
+                                        ✓ Approve & Mark Stable
+                                    </button>
+                                }
                                 <button class="btn btn-outline-secondary" @onclick="() => ViewConcept(concept.Id)" disabled="@isProcessing">
                                     👁️ View Full Details
                                 </button>
-                                <button class="btn btn-danger" @onclick="() => RejectConcept(concept.Id)" disabled="@isProcessing">
-                                    ✗ Reject & Delete
-                                </button>
+                                @if (BundleService.CanDelete(concept))
+                                {
+                                    <button class="btn btn-danger" @onclick="() => RejectConcept(concept.Id)" disabled="@isProcessing">
+                                        ✗ Reject & Delete
+                                    </button>
+                                }
                             </div>
                         }
                         else
@@ -147,8 +153,18 @@
             .ToList();
     }
 
+    private Concept? Draft(string conceptId) =>
+        BundleService.CurrentBundle is { } bundle && bundle.Concepts.TryGetValue(conceptId, out var concept) ? concept : null;
+
     private void ApproveConcept(string conceptId)
     {
+        if (Draft(conceptId) is not { } draft || !BundleService.CanApprove(draft))
+        {
+            BundleService.Audit("approve", conceptId, outcome: "denied");
+            errorMessage = "You can't approve this draft.";
+            return;
+        }
+
         if (BundleService.BundlePath == null)
         {
             errorMessage = "Bundle path is not set";
@@ -166,8 +182,9 @@
                 BundleService.BundlePath,
                 conceptId,
                 "stable",
-                "user:web-ui",
+                BundleService.Actor,
                 DateTime.UtcNow);
+            BundleService.Audit("approve", conceptId, outcome: result.Success ? "ok" : "failed");
 
             if (result.Success)
             {
@@ -193,6 +210,13 @@
 
     private void RejectConcept(string conceptId)
     {
+        if (Draft(conceptId) is not { } draft || !BundleService.CanDelete(draft))
+        {
+            BundleService.Audit("delete", conceptId, outcome: "denied");
+            errorMessage = "You can't delete this draft.";
+            return;
+        }
+
         if (BundleService.BundlePath == null)
         {
             errorMessage = "Bundle path is not set";
@@ -209,8 +233,9 @@
             var result = Compendium.Okf.ConceptWriter.Delete(
                 BundleService.BundlePath,
                 conceptId,
-                "user:web-ui",
+                BundleService.Actor,
                 DateTime.UtcNow);
+            BundleService.Audit("delete", conceptId, outcome: result.Success ? "ok" : "failed");
 
             if (result.Success)
             {

@@ -4,7 +4,11 @@ using Compendium.Okf;
 namespace Compendium.Web.Services;
 
 /// <summary>A bundle the server can serve: its id in URLs and cookies, display name, folder, and the marking shown on every page.</summary>
-public sealed record BundleEntry(string Id, string Name, string Root, string? Marking);
+public sealed record BundleEntry(string Id, string Name, string Root, string? Marking)
+{
+    /// <summary>The groups that hold each role here. Only read when sign-in is on.</summary>
+    public BundleRoles Roles { get; init; } = BundleRoles.None;
+}
 
 /// <summary>The bundles this server serves, each loaded once and shared by every user allowed to read it.</summary>
 public sealed partial class BundleCatalog
@@ -14,9 +18,10 @@ public sealed partial class BundleCatalog
     private readonly Dictionary<string, string> _realRoots = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Bundle> _loaded = new(StringComparer.Ordinal);
 
-    public BundleCatalog(IEnumerable<BundleEntry> bundles, bool allowFolderAccess)
+    public BundleCatalog(IEnumerable<BundleEntry> bundles, bool allowFolderAccess, bool fromBundleList = true)
     {
         AllowFolderAccess = allowFolderAccess;
+        FromBundleList = fromBundleList;
         foreach (var bundle in bundles)
         {
             Add(bundle);
@@ -25,6 +30,9 @@ public sealed partial class BundleCatalog
 
     /// <summary>Whether the UI may open, create and ingest from server folders by path. Off for a shared server.</summary>
     public bool AllowFolderAccess { get; }
+
+    /// <summary>Whether the bundles came from <c>Compendium:Bundles</c> rather than the single <c>BundlePath</c>.</summary>
+    public bool FromBundleList { get; }
 
     public IReadOnlyList<BundleEntry> Entries
     {
@@ -53,8 +61,17 @@ public sealed partial class BundleCatalog
 
             var root = Path.GetFullPath(path);
             var id = child["Id"] ?? IdFor(root, bundles.Select(b => b.Id));
-            bundles.Add(new BundleEntry(id, child["Name"] ?? Path.GetFileName(root), root, NullIfBlank(child["Marking"])));
+            bundles.Add(new BundleEntry(id, child["Name"] ?? Path.GetFileName(root), root, NullIfBlank(child["Marking"]))
+            {
+                Roles = new BundleRoles(
+                    AuthSettings.List(child, "Readers"),
+                    AuthSettings.List(child, "Contributors"),
+                    AuthSettings.List(child, "Reviewers"),
+                    AuthSettings.List(child, "Curators")),
+            });
         }
+
+        var fromList = bundles.Count > 0;
 
         // The single-bundle setting from before Compendium:Bundles; a missing folder just means none is loaded yet.
         var legacy = section["BundlePath"];
@@ -64,7 +81,7 @@ public sealed partial class BundleCatalog
             bundles.Add(new BundleEntry(IdFor(root, []), Path.GetFileName(root), root, null));
         }
 
-        return new BundleCatalog(bundles, allowFolderAccess);
+        return new BundleCatalog(bundles, allowFolderAccess, fromList);
     }
 
     public BundleEntry? Find(string? id)
