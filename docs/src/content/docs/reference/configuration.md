@@ -53,6 +53,7 @@ variables (`:` becomes `__`), or command-line options (`--Key value`).
 | `Compendium:Bundles` | none | The bundles the server serves, each with `Id`, `Path`, and optionally `Name`, `Marking` and `Level` (higher for more restricted; see [Releasing to a lower level](/compendium/guides/web-ui/#releasing-to-a-lower-level)). See [Several bundles](/compendium/guides/web-ui/#several-bundles). |
 | `Compendium:BundlePath` | `catalog/sample` | The one bundle served when `Compendium:Bundles` is empty, relative to the working directory. Ignored if it doesn't exist. |
 | `Compendium:Auth:Mode` | `None` | `Saml` turns on sign-in. See [Sign-in and roles](/compendium/guides/sign-in/#configure-it) for the `Compendium:Auth:*` keys and each bundle's role lists. |
+| `Compendium:DataPath` | `data` | The folder for what the server keeps about people rather than bundles, such as [bookmarks](/compendium/guides/web-ui/#bookmarks). Keep it on storage cleared for the most restricted bundle the server serves, since it holds those bundles' concept ids. |
 | `Compendium:Audit:Path` | `audit` when sign-in is on, otherwise off | The folder for the daily audit log files. Setting it turns the log on without sign-in too. |
 | `Compendium:AllowFolderAccess` | `true` | Whether the UI may open, create and ingest from folders on the server by path. Turn it off on a shared server. See [Folder access](/compendium/guides/web-ui/#folder-access). |
 | `AllowedHosts` | `localhost;127.0.0.1;[::1]` | The host names the server answers to. See [Security](/compendium/security/). |

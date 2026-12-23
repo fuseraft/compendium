@@ -352,6 +352,43 @@ Content-Type: application/json
 | `withdraw` | The submitter | |
 | `message` | The submitter or a reviewer | `text` |
 
+## Bookmarks
+
+Added in v0.3.0. Your bookmark folders in a bundle, and the ones colleagues share with you there.
+Needs the Reader role.
+
+```http
+GET /api/bookmarks?bundle=hr
+```
+
+```json
+{
+  "folders": [
+    { "id": "saved", "name": "Saved", "owner": "human:ann@agency.gov", "sharedWith": [],
+      "items": [ { "concept": "systems/billing-service", "title": "Billing Service", "at": "…" } ] }
+  ],
+  "shared": []
+}
+```
+
+An item whose concept no longer exists has a `null` title.
+
+```http
+POST /api/bookmarks?bundle=hr
+Content-Type: application/json
+
+{ "action": "toggle", "folder": "saved", "concept": "systems/billing-service" }
+```
+
+| `action` | Fields |
+|----------|--------|
+| `toggle` | `concept`, and `folder` (default `saved`): saves it, or removes it if it's there. |
+| `create` | `name` |
+| `rename`, `delete` | `folder`, and `name` to rename. `saved` can't be renamed or deleted. |
+| `share` | `folder`, `people` (user names; an empty list stops sharing). Needs sign-in on. |
+
+Each answers with the same body as `GET`.
+
 ## Releases
 
 Added in v0.3.0. Sanitized copies of a bundle's concepts for a bundle with a lower level; see

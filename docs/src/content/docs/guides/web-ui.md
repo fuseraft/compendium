@@ -30,6 +30,7 @@ Then open <http://localhost:5050>. It's meant for the person running it. Read
 | **Home** | The loaded bundle's concepts. Filter them by type, or search: results come best match first, each with the passage that matched (see [how search ranks](/compendium/guides/chat/#how-search-ranks)). Stale concepts are marked. Open one to read it: the concept page shows its trust tier, a warning once it's stale, the concepts that link to it, and its [comments](/compendium/guides/review/#comments-and-corrections). |
 | **Chat** | Ask the agent about the bundle. Read-only. Each answer lists the concepts the agent read, with their trust. See [Chat](/compendium/guides/chat/). |
 | **Ingest** | Upload files, ingest a local directory, or have the agent analyze a git repository. See [Ingestion](/compendium/guides/ingestion/#from-the-web-ui). |
+| **Saved** | Your bookmarks in the bundle, in folders. Save a concept from its page; with sign-in on, share a folder with colleagues. See [Bookmarks](#bookmarks). |
 | **Submissions** | Contributors submit text, files or a form, and follow what reviewers decided; reviewers decide on each item. See [Submissions](/compendium/guides/submissions/). |
 | **Review** | Approve or delete drafts, and see the bundle's open comments, corrections and review requests. See [Review](/compendium/guides/review/). |
 | **History** | With [history](/compendium/guides/review/#history) on, the bundle's recent changes and its deleted concepts. Each concept's page also has a **History** card to compare versions and restore one. |
@@ -79,6 +80,19 @@ another's, or reaches it through a link, because the outer bundle would load and
 inner one's files. Keep content that must stay apart in separate bundles.
 
 A chat transcript saved from a bundle with a marking carries it on its first and last lines.
+
+### Bookmarks
+
+Added in v0.3.0. Every concept page has **Save to**: one button per folder of yours, starting with
+**Saved**. **Saved** in the menu lists your folders, where you add, rename and delete them.
+
+Bookmarks are personal, so the server keeps them under `Compendium:DataPath`, not in the bundle. Each
+bundle has its own: a folder holds concepts from one bundle, and you see a bundle's bookmarks when you
+work in it.
+
+With sign-in on, you can share a folder: list the user names it's for. Each of them sees it under
+**Shared with you**, read-only, but only in that bundle, so only if they can read it; anyone else
+named sees nothing. Sharing is in the [audit log](/compendium/guides/sign-in/#the-audit-log).
 
 ### Releasing to a lower level
 

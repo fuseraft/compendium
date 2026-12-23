@@ -149,6 +149,13 @@ public static partial class AuthClaims
             ? "human:" + UnsafeActorChars().Replace(name, "-")
             : anonymous;
 
+    /// <summary>The actor a typed user name stands for, such as one a folder is shared with.</summary>
+    public static string ActorFor(string name)
+    {
+        var trimmed = name.Trim();
+        return trimmed.StartsWith("human:", StringComparison.Ordinal) ? trimmed : "human:" + UnsafeActorChars().Replace(trimmed, "-");
+    }
+
     /// <summary>The name shown in the UI and the audit log.</summary>
     public static string Who(ClaimsPrincipal user) =>
         user.Identity?.IsAuthenticated == true ? user.Identity.Name ?? "unknown" : "anonymous";

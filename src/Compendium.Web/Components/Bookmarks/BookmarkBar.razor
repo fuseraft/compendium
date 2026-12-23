@@ -1,0 +1,50 @@
+@using Compendium.Web.Services
+@inject BundleService BundleService
+@inject BookmarkStore Store
+
+@* Save the concept to any of your folders in this bundle. *@
+@if (BundleService.Current is { } bundle)
+{
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-4" id="bookmark-bar">
+        <span class="text-muted small">Save to</span>
+        @foreach (var folder in folders)
+        {
+            var saved = holding.Contains(folder.Id);
+            <button class="btn btn-sm @(saved ? "btn-primary" : "btn-outline-secondary") bookmark-toggle" data-folder="@folder.Id"
+                    aria-pressed="@(saved ? "true" : "false")" @onclick="() => Toggle(bundle, folder.Id)">
+                @(saved ? "★" : "☆") @folder.Name
+            </button>
+        }
+        <a class="small" href="/saved">Your folders</a>
+        @if (problem is not null)
+        {
+            <span class="text-danger small">@problem</span>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string ConceptId { get; set; } = "";
+
+    private IReadOnlyList<BookmarkFolder> folders = [];
+    private IReadOnlyList<string> holding = [];
+    private string? problem;
+
+    protected override void OnParametersSet() => Load();
+
+    private void Load()
+    {
+        if (BundleService.Current is { } bundle)
+        {
+            folders = Store.Folders(bundle, BundleService.Actor);
+            holding = Store.FoldersHolding(bundle, BundleService.Actor, ConceptId);
+        }
+    }
+
+    private void Toggle(BundleEntry bundle, string folder)
+    {
+        problem = Store.Toggle(bundle, BundleService.Actor, folder, ConceptId, DateTime.UtcNow);
+        Load();
+    }
+}
