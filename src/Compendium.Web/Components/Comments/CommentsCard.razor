@@ -1,0 +1,226 @@
+@using Compendium.Okf
+@inject Services.BundleService BundleService
+@inject IJSRuntime JS
+
+<div class="card mb-4" id="comments">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Comments</h5>
+        <span class="text-muted small">@threads.Count(t => t.State == ThreadState.Open) open</span>
+    </div>
+    <div class="card-body">
+        @foreach (var thread in threads.Where(t => t.State == ThreadState.Open || showClosed))
+        {
+            <div class="comment-thread mb-3 pb-3 border-bottom" data-thread="@thread.Id">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <span class="badge @KindClass(thread.Kind) me-1">@KindLabel(thread.Kind)</span>
+                        @if (thread.State != ThreadState.Open)
+                        {
+                            <span class="badge bg-light text-dark border me-1">@thread.State.ToString().ToLowerInvariant() by @thread.ClosedBy</span>
+                        }
+                        <strong>@thread.By</strong>
+                        <span class="text-muted small">@thread.At.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC</span>
+                    </div>
+                </div>
+                @if (thread.Kind == CommentKind.Correction && thread.Quote is not null && thread.Suggestion is not null)
+                {
+                    <div class="my-2">
+                        <DiffView Lines="CorrectionLines(thread)" />
+                    </div>
+                }
+                else if (thread.Quote is not null)
+                {
+                    <blockquote class="comment-quote my-2">@thread.Quote</blockquote>
+                }
+                @if (thread.Text.Length > 0)
+                {
+                    <p class="mb-1 comment-text">@thread.Text</p>
+                }
+                @foreach (var reply in thread.Replies)
+                {
+                    <div class="comment-reply ms-3 mt-2">
+                        <strong>@reply.By</strong> <span class="text-muted small">@reply.At.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC</span>
+                        <div class="comment-text">@reply.Text</div>
+                    </div>
+                }
+                @if (thread.State == ThreadState.Open)
+                {
+                    <div class="input-group input-group-sm mt-2">
+                        <input class="form-control" placeholder="Reply…" @bind="replies[thread.Id]" @bind:event="oninput" maxlength="@ConceptComments.MaxTextLength" />
+                        <button class="btn btn-outline-secondary" @onclick="() => Reply(thread)" disabled="@(busy || string.IsNullOrWhiteSpace(replies.GetValueOrDefault(thread.Id)))">Reply</button>
+                        @if (thread.Kind == CommentKind.Correction && BundleService.Can(Services.BundleRole.Contributor))
+                        {
+                            <button class="btn btn-outline-success" @onclick="() => Accept(thread)" disabled="@busy">Accept correction</button>
+                        }
+                        @if (CanClose(thread))
+                        {
+                            <button class="btn btn-outline-secondary" @onclick="() => Close(thread)" disabled="@busy">@(thread.Kind == CommentKind.Correction ? "Decline" : "Resolve")</button>
+                        }
+                    </div>
+                }
+            </div>
+        }
+        @if (threads.Any(t => t.State != ThreadState.Open))
+        {
+            <button class="btn btn-link btn-sm p-0 mb-3" @onclick="() => showClosed = !showClosed">
+                @(showClosed ? "Hide closed comments" : $"Show {threads.Count(t => t.State != ThreadState.Open)} closed")
+            </button>
+        }
+
+        <div class="comment-form">
+            <div class="btn-group btn-group-sm mb-2" role="group" aria-label="Kind of comment">
+                @foreach (var kind in Enum.GetValues<CommentKind>())
+                {
+                    <input type="radio" class="btn-check" name="comment-kind" id="kind-@kind" checked="@(newKind == kind)" @onchange="() => newKind = kind" />
+                    <label class="btn btn-outline-secondary" for="kind-@kind">@KindLabel(kind)</label>
+                }
+            </div>
+            <div class="mb-2">
+                <div class="d-flex justify-content-between align-items-end">
+                    <label class="form-label small mb-1" for="comment-quote">@(newKind == CommentKind.Correction ? "Passage to replace" : "Passage (optional)")</label>
+                    <button class="btn btn-link btn-sm p-0 mb-1" @onclick="QuoteSelection">Quote the text I selected</button>
+                </div>
+                <textarea id="comment-quote" class="form-control form-control-sm" rows="2" @bind="quote" @bind:event="oninput" maxlength="@ConceptComments.MaxTextLength"></textarea>
+                @if (newKind == CommentKind.Correction && !string.IsNullOrWhiteSpace(quote) && !Body.Contains(quote.Trim(), StringComparison.Ordinal))
+                {
+                    <div class="form-text text-warning-emphasis">That passage isn't written exactly like this in the concept's source (formatting, links), so it would have to be applied by hand.</div>
+                }
+            </div>
+            @if (newKind == CommentKind.Correction)
+            {
+                <div class="mb-2">
+                    <label class="form-label small mb-1" for="comment-suggestion">Replace it with</label>
+                    <textarea id="comment-suggestion" class="form-control form-control-sm" rows="2" @bind="suggestion" @bind:event="oninput" maxlength="@ConceptComments.MaxTextLength"></textarea>
+                </div>
+            }
+            <div class="mb-2">
+                <label class="form-label small mb-1" for="comment-text">@(newKind == CommentKind.Correction ? "Why (optional)" : newKind == CommentKind.ReviewRequest ? "What should a reviewer check?" : "Comment")</label>
+                <textarea id="comment-text" class="form-control form-control-sm" rows="2" @bind="text" @bind:event="oninput" maxlength="@ConceptComments.MaxTextLength"></textarea>
+            </div>
+            <button class="btn btn-primary btn-sm" @onclick="Add" disabled="@busy">@(newKind switch { CommentKind.Correction => "Suggest correction", CommentKind.ReviewRequest => "Request review", _ => "Comment" })</button>
+            <span class="form-text ms-2">Comments never change the concept. An accepted correction is an edit that goes back to review.</span>
+        </div>
+        @if (message is not null)
+        {
+            <div class="alert @(succeeded ? "alert-success" : "alert-danger") mt-3 mb-0">@message</div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string ConceptId { get; set; } = "";
+
+    /// <summary>The concept's markdown, to tell whether a quoted passage can be replaced as written.</summary>
+    [Parameter]
+    public string Body { get; set; } = "";
+
+    /// <summary>Raised after every change, so the page can show the concept and its history as they are now.</summary>
+    [Parameter]
+    public EventCallback OnChanged { get; set; }
+
+    private IReadOnlyList<CommentThread> threads = [];
+    private readonly Dictionary<string, string> replies = [];
+    private CommentKind newKind = CommentKind.Comment;
+    private string? quote;
+    private string? suggestion;
+    private string? text;
+    private bool showClosed;
+    private bool busy;
+    private string? message;
+    private bool succeeded;
+
+    protected override void OnParametersSet() => Load();
+
+    private void Load()
+    {
+        threads = BundleService.BundlePath is { } root ? ConceptComments.For(root, ConceptId) : [];
+        foreach (var thread in threads)
+        {
+            replies.TryAdd(thread.Id, "");
+        }
+    }
+
+    // With sign-in off everyone is the same local user, who may close anything.
+    private bool CanClose(CommentThread thread) =>
+        BundleService.Can(Services.BundleRole.Contributor) || thread.By == BundleService.Actor;
+
+    private async Task QuoteSelection()
+    {
+        var selected = await JS.InvokeAsync<string>("compendiumSelection", ".markdown-content");
+        if (!string.IsNullOrWhiteSpace(selected))
+        {
+            quote = selected.Trim();
+            suggestion ??= quote;
+        }
+    }
+
+    private Task Add() => Run("comment", () =>
+    {
+        var result = ConceptComments.Add(BundleService.BundlePath!, ConceptId, newKind, text ?? "", quote, suggestion, BundleService.Actor, DateTime.UtcNow);
+        if (result.Success)
+        {
+            quote = suggestion = text = null;
+        }
+
+        return (result, newKind.ToString());
+    });
+
+    private Task Reply(CommentThread thread) => Run("comment-reply", () =>
+    {
+        var result = ConceptComments.Reply(BundleService.BundlePath!, ConceptId, thread.Id, replies[thread.Id], BundleService.Actor, DateTime.UtcNow);
+        if (result.Success)
+        {
+            replies[thread.Id] = "";
+        }
+
+        return (result, thread.Id);
+    });
+
+    private Task Close(CommentThread thread) =>
+        CanClose(thread)
+            ? Run("comment-close", () => (ConceptComments.Close(BundleService.BundlePath!, ConceptId, thread.Id, null, BundleService.Actor, DateTime.UtcNow), thread.Id))
+            : Task.CompletedTask;
+
+    private Task Accept(CommentThread thread) =>
+        BundleService.Can(Services.BundleRole.Contributor)
+            ? Run("comment-accept", () => (ConceptComments.Accept(BundleService.BundlePath!, ConceptId, thread.Id, BundleService.Actor, DateTime.UtcNow), thread.Id))
+            : Task.CompletedTask;
+
+    private async Task Run(string action, Func<(CommentResult Result, string Detail)> change)
+    {
+        if (BundleService.BundlePath is null)
+        {
+            return;
+        }
+
+        busy = true;
+        var (result, detail) = change();
+        BundleService.Audit(action, ConceptId, detail: detail, outcome: result.Success ? "ok" : "failed");
+        succeeded = result.Success;
+        message = result.Message;
+        busy = false;
+        Load();
+        if (result.Success)
+        {
+            await OnChanged.InvokeAsync();
+        }
+    }
+
+    private static IReadOnlyList<DiffLine> CorrectionLines(CommentThread thread) =>
+        [.. thread.Quote!.Split('\n').Select(l => new DiffLine(DiffKind.Removed, l)), .. thread.Suggestion!.Split('\n').Select(l => new DiffLine(DiffKind.Added, l))];
+
+    private static string KindLabel(CommentKind kind) => kind switch
+    {
+        CommentKind.Correction => "Suggest a correction",
+        CommentKind.ReviewRequest => "Request review",
+        _ => "Comment",
+    };
+
+    private static string KindClass(CommentKind kind) => kind switch
+    {
+        CommentKind.Correction => "bg-info text-dark",
+        CommentKind.ReviewRequest => "bg-warning text-dark",
+        _ => "bg-secondary",
+    };
+}

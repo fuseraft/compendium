@@ -16,7 +16,7 @@
                 <code>@deleted.Id</code> was deleted by @deleted.Author on @deleted.At.ToUniversalTime().ToString("yyyy-MM-dd").
                 Its history is below; a contributor can restore it as a draft.
             </div>
-            <ConceptHistory ConceptId="@deleted.Id" Exists="false" OnRestored="Reload" />
+            <ConceptHistory ConceptId="@deleted.Id" Exists="false" Revision="revision" OnRestored="Changed" />
         }
         else
         {
@@ -152,7 +152,9 @@
             </div>
         }
 
-        <ConceptHistory ConceptId="@concept.Id" OnRestored="Reload" />
+        <CommentsCard ConceptId="@concept.Id" Body="@concept.Body" OnChanged="Changed" />
+
+        <ConceptHistory ConceptId="@concept.Id" Revision="revision" OnRestored="Changed" />
 
         <div class="mb-4">
             <a href="/" class="btn btn-secondary">Back to Catalog</a>
@@ -179,6 +181,16 @@
         {
             BundleService.Audit("view", ConceptId, outcome: concept is null ? "not-found" : "ok");
         }
+    }
+
+    private int revision;
+
+    // The concept, its comments or its history changed on this page: show them as they are now.
+    private void Changed()
+    {
+        revision++;
+        BundleService.ReloadBundle();
+        Reload();
     }
 
     private void Reload()

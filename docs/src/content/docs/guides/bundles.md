@@ -17,6 +17,7 @@ my-catalog/
 ├── index.md                  what this bundle holds (see Indexes)
 ├── log.md                    every change, newest first
 ├── .compendium/config.json   the bundle spec (optional)
+├── .compendium/comments/     comments on concepts (see Review)
 ├── references/               copies of ingested source files
 └── systems/
     └── example-system.md     a concept

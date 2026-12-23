@@ -243,6 +243,60 @@ Content-Type: application/json
 Restores the concept to that version as a new `draft`. Needs the Contributor role. To bring back a
 deleted concept, use its `lastVersion`.
 
+## Comments
+
+Added in v0.3.0. Comments, suggested corrections and review requests never change a concept by
+themselves. See [Comments and corrections](/compendium/guides/review/#comments-and-corrections).
+
+```http
+GET /api/comments
+GET /api/comments/systems/billing-service
+```
+
+The bundle's open threads, or all of a concept's threads, oldest first:
+
+```json
+[
+  {
+    "id": "c-4be1a07c93d2",
+    "concept": "systems/billing-service",
+    "kind": "correction",
+    "state": "open",
+    "by": "human:rita@agency.gov",
+    "at": "2026-12-23T09:30:00+00:00",
+    "text": "Card payments too.",
+    "quote": "collects payment via the payment processor",
+    "suggestion": "collects card and bank payments via the payment processor",
+    "replies": []
+  }
+]
+```
+
+`kind` is `comment`, `correction` or `review-request`; `state` is `open`, `resolved`, `accepted` or
+`declined`.
+
+```http
+POST /api/comments/systems/billing-service
+Content-Type: application/json
+
+{ "kind": "correction", "text": "Card payments too.", "quote": "…", "suggestion": "…" }
+```
+
+Starts a thread and answers `201` with it. Anyone who can read the bundle may. A comment needs
+`text`; a correction needs `quote` and `suggestion`; `quote` is optional otherwise.
+
+```http
+POST /api/comments/systems/billing-service?thread=c-4be1a07c93d2
+Content-Type: application/json
+
+{ "action": "accept" }
+```
+
+Acts on a thread. `reply` (with `text`) is open to anyone who can read the bundle. `close` (with an
+optional `text`) is for the comment's author or a contributor, and declines a correction. `accept`
+needs the Contributor role and applies a correction, which puts the concept back to `draft`; it
+answers `400` when the passage isn't in the concept exactly once.
+
 ## Errors
 
 Errors are JSON with an `error`, and sometimes the concept `id` or `details`:

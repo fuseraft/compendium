@@ -312,3 +312,12 @@ h1:focus {
 .diff-added { background: rgba(46, 160, 67, 0.15); }
 .diff-removed { background: rgba(248, 81, 73, 0.15); }
 .diff-hunk { color: var(--bs-secondary-color, #6c757d); }
+
+.comment-quote {
+    border-left: 3px solid var(--bs-border-color, #dee2e6);
+    padding-left: 0.75rem;
+    color: var(--bs-secondary-color, #6c757d);
+    white-space: pre-wrap;
+}
+
+.comment-text { white-space: pre-wrap; }

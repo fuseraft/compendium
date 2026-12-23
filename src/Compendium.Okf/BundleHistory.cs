@@ -128,9 +128,9 @@ public static partial class BundleHistory
         return commit.Ok ? null : $"git commit failed: {commit.Error}";
     }
 
-    /// <summary>The commits that changed a concept or recorded something about it, such as a flag, newest first.</summary>
+    /// <summary>The commits that changed a concept or recorded something about it, such as a flag or a comment, newest first.</summary>
     public static IReadOnlyList<HistoryEntry> Log(string bundleRoot, string id, int limit = 100) =>
-        ReadLog(bundleRoot, limit, [ConceptPath(id), "log.md"], c => c.Paths.Contains(ConceptPath(id)) || c.Concept == id);
+        ReadLog(bundleRoot, limit, ["."], c => c.Paths.Contains(ConceptPath(id)) || c.Concept == id);
 
     /// <summary>The bundle's recent changes, newest first.</summary>
     public static IReadOnlyList<HistoryEntry> Recent(string bundleRoot, int limit = 50) => ReadLog(bundleRoot, limit, ["."], _ => true);
