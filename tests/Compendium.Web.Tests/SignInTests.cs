@@ -350,6 +350,27 @@ public partial class SignInTests : IDisposable
     }
 
     [Fact]
+    public async Task OnlyACuratorSeesTheReportAndItNamesNobody()
+    {
+        await using var factory = Factory(b => b.UseSetting("Compendium:Bundles:0:Curators:0", "hr-curators"));
+        using var reader = Client(factory);
+        using var curator = Client(factory);
+        await SignInAs(reader, "ann@agency.gov", HrReaders, HrReviewers);
+        await SignInAs(curator, "cy@agency.gov", "hr-curators");
+
+        await reader.GetStringAsync("/api/concepts/systems/billing-service?bundle=hr");
+        await reader.GetStringAsync("/api/concepts/search?q=zzzz-nothing&bundle=hr");
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync("/api/reports?bundle=hr")).StatusCode);
+        var report = await curator.GetStringAsync("/api/reports?bundle=hr");
+        var billing = JsonDocument.Parse(report).RootElement.GetProperty("concepts").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "systems/billing-service");
+        Assert.Equal((0, 1), (billing.GetProperty("views").GetInt32(), billing.GetProperty("apiReads").GetInt32()));
+        Assert.Equal(1, JsonDocument.Parse(report).RootElement.GetProperty("searchesWithoutResults").GetInt32());
+        Assert.DoesNotContain("ann@", report);
+        Assert.DoesNotContain("zzzz", report);
+    }
+
+    [Fact]
     public async Task ContributorWritesDraftsAttributedToThem()
     {
         await using var factory = Factory();

@@ -389,6 +389,30 @@ Content-Type: application/json
 
 Each answers with the same body as `GET`.
 
+## Reports
+
+Added in v0.3.0. A bundle's usage and content health; needs the Curator role. `months` is 1 to 12,
+counted back from the start of this month.
+
+```http
+GET /api/reports?bundle=hr&months=3
+```
+
+```json
+{
+  "from": "2026-10-01T00:00:00Z", "to": "2026-12-23T09:30:00Z",
+  "searches": 412, "searchesWithoutResults": 37,
+  "unanswered": [ { "query": "payroll dates", "count": 9 } ],
+  "concepts": [
+    { "id": "systems/billing-service", "title": "Billing Service", "status": "stable",
+      "views": 51, "apiReads": 4, "assistantReads": 18, "assistantCited": 11, "savedBy": 3,
+      "attention": [ "Past its review date (2026-06-01)" ] }
+  ]
+}
+```
+
+`unanswered` is empty unless the server keeps search text. Concepts that may need attention come first.
+
 ## Releases
 
 Added in v0.3.0. Sanitized copies of a bundle's concepts for a bundle with a lower level; see

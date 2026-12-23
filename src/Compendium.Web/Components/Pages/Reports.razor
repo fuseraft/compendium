@@ -1,0 +1,124 @@
+@page "/reports"
+@rendermode InteractiveServer
+@using Compendium.Web.Services
+@inject BundleService BundleService
+@inject UsageStore Usage
+@inject BookmarkStore Bookmarks
+
+<PageTitle>Reports - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <h1>Usage and content health</h1>
+
+    @if (!BundleService.Can(BundleRole.Curator) || BundleService.Current is null)
+    {
+        <div class="alert alert-secondary">You need the Curator role in this bundle to see its reports.</div>
+    }
+    else if (report is not null)
+    {
+        <p class="text-muted">
+            Counts only: nothing here says who read or searched what. Low use is a reason to look at a concept, not proof it's out of date:
+            some knowledge is needed rarely and matters when it is.
+        </p>
+
+        <div class="d-flex align-items-center gap-2 mb-4">
+            <label for="report-months" class="text-muted">Period</label>
+            <select class="form-select form-select-sm w-auto" id="report-months" @bind="months" @bind:after="Load">
+                <option value="1">This month</option>
+                <option value="3">The last 3 months</option>
+                <option value="6">The last 6 months</option>
+                <option value="12">The last 12 months</option>
+            </select>
+            <span class="text-muted small">from @report.From.ToString("yyyy-MM-dd")</span>
+        </div>
+
+        @if (!Usage.Enabled)
+        {
+            <div class="alert alert-info">Usage counting is off on this server, so this shows content health only.</div>
+        }
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="fs-3" id="report-searches">@report.Searches</div><div class="text-muted small">searches</div></div></div></div>
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="fs-3" id="report-unanswered">@report.SearchesWithoutResults</div><div class="text-muted small">found nothing</div></div></div></div>
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="fs-3">@report.Concepts.Sum(c => c.Usage.Views)</div><div class="text-muted small">views by people</div></div></div></div>
+            <div class="col-md-3"><div class="card"><div class="card-body"><div class="fs-3">@report.Concepts.Sum(c => c.Usage.AssistantCited)</div><div class="text-muted small">citations by the assistant</div></div></div></div>
+        </div>
+
+        @if (report.Unanswered.Count > 0)
+        {
+            <div class="card mb-4">
+                <div class="card-header"><h5 class="mb-0">What people looked for and didn't find</h5></div>
+                <ul class="list-group list-group-flush" id="report-queries">
+                    @foreach (var (query, count) in report.Unanswered)
+                    {
+                        <li class="list-group-item d-flex justify-content-between"><span>@query</span><span class="text-muted">@count</span></li>
+                    }
+                </ul>
+            </div>
+        }
+        else if (!report.KeepsSearchText && report.SearchesWithoutResults > 0)
+        {
+            <p class="text-muted small">This server doesn't keep what people search for, so searches that found nothing are only counted.</p>
+        }
+
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h2 class="h5 mb-0">Concepts</h2>
+            <label class="small"><input type="checkbox" class="form-check-input me-1" id="report-attention-only" @bind="attentionOnly" /> Only those that may need attention</label>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle" id="report-concepts">
+                <thead>
+                    <tr>
+                        <th>Concept</th>
+                        <th class="text-end text-nowrap" title="Opened by people in the web UI">People</th>
+                        <th class="text-end text-nowrap" title="Read through the API, by scripts, tools or other assistants">API</th>
+                        <th class="text-end text-nowrap" title="Read by the chat assistant while answering">Assistant read</th>
+                        <th class="text-end text-nowrap" title="Named in an assistant's answer">Cited</th>
+                        <th class="text-end text-nowrap" title="People with it bookmarked">Saved</th>
+                        <th>May need attention</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in report.Concepts.Where(c => !attentionOnly || c.Attention.Count > 0))
+                    {
+                        <tr data-concept="@row.Id">
+                            <td><a href="/concept/@row.Id">@row.Title</a> <span class="badge bg-light text-dark border">@row.Status</span></td>
+                            <td class="text-end">@row.Usage.Views</td>
+                            <td class="text-end">@row.Usage.ApiReads</td>
+                            <td class="text-end">@row.Usage.AssistantReads</td>
+                            <td class="text-end">@row.Usage.AssistantCited</td>
+                            <td class="text-end">@row.SavedBy</td>
+                            <td class="small">
+                                @foreach (var note in row.Attention)
+                                {
+                                    <div>@note</div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private ContentReport? report;
+    private int months = 1;
+    private bool attentionOnly;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await BundleService.InitializeAsync();
+        Load();
+    }
+
+    private void Load()
+    {
+        if (BundleService.Can(BundleRole.Curator) && BundleService.Current is { } entry && BundleService.CurrentBundle is { } bundle)
+        {
+            report = ContentReport.Build(entry, bundle, Usage, Bookmarks, months, DateTime.UtcNow);
+            BundleService.Audit("report", detail: $"{report.From:yyyy-MM} to {report.To:yyyy-MM}");
+        }
+    }
+}

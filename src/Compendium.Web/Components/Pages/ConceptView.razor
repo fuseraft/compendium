@@ -4,6 +4,7 @@
 @using Markdig
 @inject Services.BundleService BundleService
 @inject NavigationManager Navigation
+@inject Services.UsageStore Usage
 
 <PageTitle>@(concept?.Title ?? "Concept") - Compendium</PageTitle>
 
@@ -189,6 +190,10 @@
         if (!RendererInfo.IsInteractive && ConceptId is not null)
         {
             BundleService.Audit("view", ConceptId, outcome: concept is null ? "not-found" : "ok");
+            if (concept is not null && BundleService.Current is { } bundle)
+            {
+                Usage.Count(bundle, Services.UsageKind.View, [concept.Id], DateTime.UtcNow);
+            }
         }
     }
 

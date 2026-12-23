@@ -7,7 +7,7 @@ namespace Compendium.Web.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class ConceptsController(BundleAccess access, AuditLog audit, AuthSettings auth) : BundleApiController(access, audit, auth)
+public class ConceptsController(BundleAccess access, AuditLog audit, AuthSettings auth, UsageStore usage) : BundleApiController(access, audit, auth)
 {
     private const int DefaultListLimit = 100;
     private const int DefaultSearchLimit = 10;
@@ -80,6 +80,7 @@ public class ConceptsController(BundleAccess access, AuditLog audit, AuthSetting
             .ToList();
 
         Audit("search", entry, detail: query);
+        usage.Search(entry, query, matches.Count, DateTime.UtcNow);
         return Ok(new SearchResponseDto
         {
             Query = query,
@@ -116,6 +117,7 @@ public class ConceptsController(BundleAccess access, AuditLog audit, AuthSetting
         }
 
         Audit("view", entry, conceptId);
+        usage.Count(entry, UsageKind.ApiRead, [conceptId], DateTime.UtcNow);
         return Ok(ConceptApiMapper.ToDetail(loaded, concept));
     }
 

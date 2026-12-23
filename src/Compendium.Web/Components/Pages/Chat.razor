@@ -8,6 +8,7 @@
 @inject Services.BundleService BundleService
 @inject Services.LlmConfigService LlmConfigService
 @inject IJSRuntime JSRuntime
+@inject Services.UsageStore Usage
 
 <PageTitle>Chat - Compendium</PageTitle>
 
@@ -201,7 +202,14 @@
         {
             tools?.ResetSources();
             var response = await agent.RunAsync(question, session);
-            messages.Add(new ChatMessage("assistant", response.Text, Sources(response.Text)));
+            var sources = Sources(response.Text);
+            messages.Add(new ChatMessage("assistant", response.Text, sources));
+            if (BundleService.Current is { } bundle)
+            {
+                var now = DateTime.UtcNow;
+                Usage.Count(bundle, Services.UsageKind.AssistantRead, sources.Select(s => s.Id), now);
+                Usage.Count(bundle, Services.UsageKind.AssistantCited, sources.Where(s => response.Text.Contains(s.Id, StringComparison.Ordinal)).Select(s => s.Id), now);
+            }
         }
         catch (Exception ex)
         {

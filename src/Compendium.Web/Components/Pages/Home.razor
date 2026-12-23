@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @using Compendium.Okf
 @inject Services.BundleService BundleService
+@inject Services.UsageStore Usage
 
 <PageTitle>Compendium</PageTitle>
 
@@ -138,6 +139,10 @@
         {
             lastAudited = query;
             BundleService.Audit("search", detail: query);
+            if (BundleService.Current is { } bundle)
+            {
+                Usage.Search(bundle, query, filteredConcepts.Count, DateTime.UtcNow);
+            }
         }
     }
 
