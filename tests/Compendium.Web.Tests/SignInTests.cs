@@ -31,7 +31,7 @@ public partial class SignInTests : IDisposable
     public void Dispose()
     {
         _idp.Dispose();
-        Directory.Delete(_dir, recursive: true);
+        TestGit.DeleteTree(_dir);
     }
 
     private string AuditDir => Path.Combine(_dir, "audit");
@@ -166,6 +166,29 @@ public partial class SignInTests : IDisposable
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Contains("Contributor", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task OnlyAContributorRestoresAndTheCommitIsTheirs()
+    {
+        var hr = Path.Combine(_dir, "hr");
+        TestGit.KeepHistory(hr);
+        var first = TestGit.Run(hr, "rev-parse", "HEAD").Trim();
+        await using var factory = Factory();
+        using var reader = Client(factory);
+        using var contributor = Client(factory);
+        await SignIn(reader, HrReaders);
+        await SignIn(contributor, HrContributors);
+        const string restore = """{"version":"VERSION"}""";
+
+        var denied = await reader.PostAsync("/api/history/systems/billing-service?bundle=hr", Json(restore.Replace("VERSION", first)));
+        await contributor.PutAsync("/api/concepts/systems/billing-service/body?bundle=hr", Json("""{"body":"Replaced."}"""));
+        var restored = await contributor.PostAsync("/api/history/systems/billing-service?bundle=hr", Json(restore.Replace("VERSION", first)));
+
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        Assert.Equal("human:jdoe@agency.gov <jdoe@agency.gov>|Compendium", TestGit.Run(hr, "log", "-1", "--format=%an <%ae>|%cn").Trim());
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync("/api/history/systems/billing-service?bundle=hr")).StatusCode);
     }
 
     [Fact]

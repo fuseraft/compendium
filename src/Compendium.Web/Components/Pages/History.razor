@@ -1,0 +1,87 @@
+@page "/history"
+@rendermode InteractiveServer
+@using Compendium.Okf
+@inject Services.BundleService BundleService
+
+<PageTitle>History - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <h1>History</h1>
+    <p class="text-muted">Every change to this bundle, newest first. Open a concept to compare or restore its versions.</p>
+
+    @if (BundleService.BundlePath is null)
+    {
+        <div class="alert alert-info">Choose a bundle first.</div>
+    }
+    else if (problem is not null)
+    {
+        <div class="alert alert-secondary">@problem</div>
+    }
+    else
+    {
+        @if (deleted.Count > 0)
+        {
+            <div class="card mb-4">
+                <div class="card-header"><h5 class="mb-0">Deleted concepts</h5></div>
+                <ul class="list-group list-group-flush">
+                    @foreach (var item in deleted)
+                    {
+                        <li class="list-group-item">
+                            <a href="/concept/@item.Id">@item.Id</a>
+                            <span class="text-muted small ms-2">deleted by @item.Author, @item.At.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <div class="card mb-4">
+            <div class="card-header"><h5 class="mb-0">Recent changes</h5></div>
+            @if (changes.Count == 0)
+            {
+                <div class="card-body text-muted">No changes yet.</div>
+            }
+            <ul class="list-group list-group-flush">
+                @foreach (var change in changes)
+                {
+                    <li class="list-group-item">
+                        <strong>@change.Summary</strong>
+                        <code class="ms-2 small">@change.ShortCommit</code>
+                        <div class="small text-muted">by @change.Author, @change.At.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC</div>
+                        @if (change.Detail is not null)
+                        {
+                            <div class="small">@change.Detail</div>
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+</div>
+
+@code {
+    private string? problem;
+    private IReadOnlyList<HistoryEntry> changes = [];
+    private IReadOnlyList<DeletedConcept> deleted = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await BundleService.InitializeAsync();
+        if (BundleService.BundlePath is not { } root)
+        {
+            return;
+        }
+
+        problem = BundleHistory.Problem(root);
+        if (problem is null)
+        {
+            changes = BundleHistory.Recent(root, 100);
+            deleted = BundleHistory.Deleted(root);
+        }
+
+        if (!RendererInfo.IsInteractive)
+        {
+            BundleService.Audit("history");
+        }
+    }
+}

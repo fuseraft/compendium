@@ -186,6 +186,63 @@ Content-Type: application/json
 
 Records the flag in `log.md` and leaves the concept unchanged.
 
+## History
+
+Added in v0.3.0, for a bundle with [history](/compendium/guides/review/#history) on. Without it,
+these calls answer `409` with the reason.
+
+```http
+GET /api/history
+```
+
+The bundle's recent changes, newest first (`limit`, default 50, at most 500), and the concepts
+deleted from it:
+
+```json
+{
+  "changes": [
+    {
+      "version": "3f9c2e1d…",
+      "author": "human:jdoe@agency.gov",
+      "at": "2026-12-23T10:04:00+00:00",
+      "action": "approve",
+      "summary": "Approve systems/billing-service"
+    }
+  ],
+  "deleted": [
+    { "id": "systems/legacy-crm", "deletedBy": "human:ann@agency.gov", "deletedAt": "…", "lastVersion": "8a1b…^" }
+  ]
+}
+```
+
+`action` is `create`, `update`, `link`, `flag`, `approve`, `deprecate`, `draft`, `delete`,
+`restore`, `ingest`, or `commit` for a commit made outside Compendium. A flag has its reason in
+`detail`.
+
+```http
+GET /api/history/systems/billing-service
+```
+
+The concept's changes, in the same form.
+
+```http
+GET /api/history/systems/billing-service?version=3f9c2e1d
+```
+
+The concept as it was in that version: its `text`, the lines that version changed (`changes`), and
+how the concept differs now (`comparedWithNow`). Each line has a `kind` (`context`, `added`,
+`removed` or `hunk`) and its `text`. A version is a commit id, with `^` for the one before it.
+
+```http
+POST /api/history/systems/billing-service
+Content-Type: application/json
+
+{ "version": "3f9c2e1d" }
+```
+
+Restores the concept to that version as a new `draft`. Needs the Contributor role. To bring back a
+deleted concept, use its `lastVersion`.
+
 ## Errors
 
 Errors are JSON with an `error`, and sometimes the concept `id` or `details`:
@@ -199,7 +256,7 @@ Errors are JSON with an `error`, and sometimes the concept `id` or `details`:
 | `400` | A required field is missing, a value is invalid, no bundle is loaded, or the server has several bundles and the call didn't name one. |
 | `401` | Sign-in is on and the call has no session. |
 | `403` | Your role in the bundle doesn't allow it, or a new concept wasn't a draft while sign-in is on. |
-| `404` | The concept or the bundle doesn't exist, or you can't use that bundle. |
-| `409` | Creating a concept whose id is taken. |
+| `404` | The concept, the bundle or the version doesn't exist, or you can't use that bundle. |
+| `409` | Creating a concept whose id is taken, or asking for history in a bundle without it. |
 
 Every write is attributed to `process:compendium-api/0.1`, or to the signed-in user, and recorded in `log.md`.

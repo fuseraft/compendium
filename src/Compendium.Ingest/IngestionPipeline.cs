@@ -16,6 +16,9 @@ public sealed record IngestionResult(
 
     /// <summary>Ids of existing concepts left alone because someone reviewed or wrote them.</summary>
     public IReadOnlyList<string> KeptConcepts { get; init; } = [];
+
+    /// <summary>Why the run wasn't added to the bundle's git history, when it keeps one and that failed.</summary>
+    public string? HistoryProblem { get; init; }
 }
 
 // Walks a file or directory, dispatches each file to the extractor for its
@@ -79,7 +82,22 @@ public sealed class IngestionPipeline
     }
 
     /// <summary>Ingests several files as one run, so their concepts get distinct names.</summary>
-    public IngestionResult Ingest(IReadOnlyList<string> files, string bundleRoot, string conceptType = "Document")
+    public IngestionResult Ingest(IReadOnlyList<string> files, string bundleRoot, string conceptType = "Document") =>
+        BundleHistory.Exclusive(bundleRoot, () =>
+        {
+            var written = new List<string>();
+            var result = IngestCore(files, bundleRoot, conceptType, written);
+            if (written.Count == 0 || !BundleHistory.IsOn(bundleRoot))
+            {
+                return result;
+            }
+
+            var problem = BundleHistory.Record(
+                bundleRoot, [.. written, "log.md"], Actor, "ingest", null, $"Ingest {result.FilesProcessed} file(s)", null, DateTime.UtcNow);
+            return problem is null ? result : result with { HistoryProblem = problem };
+        });
+
+    private IngestionResult IngestCore(IReadOnlyList<string> files, string bundleRoot, string conceptType, List<string> written)
     {
         var referencesDir = Path.Combine(bundleRoot, "references");
         var typeDir = Pluralize(conceptType);
@@ -126,6 +144,7 @@ public sealed class IngestionPipeline
                     sharedMirrorName = Mirror(
                         referencesDir, Slug.Of(Path.GetFileNameWithoutExtension(file)), ext,
                         File.ReadAllBytes(file), usedReferenceNames);
+                    written.Add($"references/{sharedMirrorName}");
                 }
 
                 foreach (var record in records)
@@ -145,6 +164,7 @@ public sealed class IngestionPipeline
                     {
                         var mirroredName = Mirror(
                             referencesDir, slug, ".txt", Encoding.UTF8.GetBytes(record.MirrorText), usedReferenceNames);
+                        written.Add($"references/{mirroredName}");
                         resourcePath = $"/references/{mirroredName}";
                         sourceTitle = mirroredName;
                     }
@@ -162,6 +182,7 @@ public sealed class IngestionPipeline
                         GeneratedAtUtc: atUtc);
 
                     File.WriteAllText(conceptPath, ConceptBuilder.Build(record, options));
+                    written.Add($"{typeDir}/{slug}.md");
                     if (exists)
                     {
                         refreshed++;

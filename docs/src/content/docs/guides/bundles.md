@@ -161,6 +161,7 @@ agent grows the catalog within them. It's a Compendium extension, not part of OK
 |-------|--------------|
 | `types` | The declared types. The agent reads them, with their descriptions, before it creates a concept. Keep `directory` set to the lowercased plural of the type name, since that's where Compendium writes concepts of the type. |
 | `allow_new_types` | `closed` refuses agent-created concepts of an undeclared type. Any other value (`open` or `propose`, the default) lets the agent create one, and logs a **New type proposed** entry so you can add the type to the spec or re-type the concept. |
+| `history` | `git` makes every change Compendium writes to the bundle a git commit, so you can see who changed what and restore an earlier version. See [History](/compendium/guides/review/#history). Added in v0.3.0. |
 
 A bundle without a spec, or whose spec declares no types, accepts any type.
 

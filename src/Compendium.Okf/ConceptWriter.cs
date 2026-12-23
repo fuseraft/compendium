@@ -23,7 +23,22 @@ public static class ConceptWriter
         DateTime atUtc,
         string status = "draft",
         bool dedupeOnCollision = true,
-        bool addAgentAuthoredTag = true)
+        bool addAgentAuthoredTag = true) =>
+        Recorded(bundleRoot, actor, atUtc, "create", id => $"Create {id}", null,
+            () => CreateCore(bundleRoot, type, title, description, body, tags, actor, atUtc, status, dedupeOnCollision, addAgentAuthoredTag));
+
+    private static WriteResult CreateCore(
+        string bundleRoot,
+        string type,
+        string title,
+        string description,
+        string body,
+        IReadOnlyList<string>? tags,
+        string actor,
+        DateTime atUtc,
+        string status,
+        bool dedupeOnCollision,
+        bool addAgentAuthoredTag)
     {
         var normalizedStatus = string.IsNullOrWhiteSpace(status) ? "draft" : status.Trim().ToLowerInvariant();
         if (!ValidStatuses.Contains(normalizedStatus))
@@ -89,7 +104,10 @@ public static class ConceptWriter
         }
     }
 
-    public static WriteResult UpdateBody(string bundleRoot, string id, string newBody, string actor, DateTime atUtc)
+    public static WriteResult UpdateBody(string bundleRoot, string id, string newBody, string actor, DateTime atUtc) =>
+        Recorded(bundleRoot, actor, atUtc, "update", _ => $"Edit {id}", null, () => UpdateBodyCore(bundleRoot, id, newBody, actor, atUtc));
+
+    private static WriteResult UpdateBodyCore(string bundleRoot, string id, string newBody, string actor, DateTime atUtc)
     {
         var validation = ValidateId(bundleRoot, id, out var path);
         if (!validation.Success)
@@ -143,6 +161,17 @@ public static class ConceptWriter
     }
 
     public static WriteResult AddLink(
+        string bundleRoot,
+        string fromId,
+        string toId,
+        string linkText,
+        string section,
+        string actor,
+        DateTime atUtc) =>
+        Recorded(bundleRoot, actor, atUtc, "link", _ => $"Link {fromId} to {toId}", null,
+            () => AddLinkCore(bundleRoot, fromId, toId, linkText, section, actor, atUtc));
+
+    private static WriteResult AddLinkCore(
         string bundleRoot,
         string fromId,
         string toId,
@@ -206,7 +235,7 @@ public static class ConceptWriter
             newBody = body.TrimEnd('\n') + $"\n\n# {section}\n\n{linkLine}\n";
         }
 
-        var updateResult = UpdateBody(bundleRoot, fromId, newBody, actor, atUtc);
+        var updateResult = UpdateBodyCore(bundleRoot, fromId, newBody, actor, atUtc);
         if (!updateResult.Success)
         {
             return updateResult;
@@ -220,7 +249,10 @@ public static class ConceptWriter
         return new WriteResult(true, $"Linked '{fromId}' to '{toId}' under '# {section}'.{note}", fromId);
     }
 
-    public static WriteResult FlagForReview(string bundleRoot, string id, string reason, string actor, DateTime atUtc)
+    public static WriteResult FlagForReview(string bundleRoot, string id, string reason, string actor, DateTime atUtc) =>
+        Recorded(bundleRoot, actor, atUtc, "flag", _ => $"Flag {id} for review", reason, () => FlagCore(bundleRoot, id, reason, actor, atUtc));
+
+    private static WriteResult FlagCore(string bundleRoot, string id, string reason, string actor, DateTime atUtc)
     {
         var validation = ValidateId(bundleRoot, id, out var path);
         if (!validation.Success)
@@ -238,6 +270,17 @@ public static class ConceptWriter
     }
 
     public static WriteResult UpdateStatus(string bundleRoot, string id, string newStatus, string actor, DateTime atUtc)
+    {
+        var (action, verb) = newStatus.Trim().ToLowerInvariant() switch
+        {
+            "stable" => ("approve", "Approve"),
+            "deprecated" => ("deprecate", "Deprecate"),
+            _ => ("draft", "Return to draft:"),
+        };
+        return Recorded(bundleRoot, actor, atUtc, action, _ => $"{verb} {id}", null, () => UpdateStatusCore(bundleRoot, id, newStatus, actor, atUtc));
+    }
+
+    private static WriteResult UpdateStatusCore(string bundleRoot, string id, string newStatus, string actor, DateTime atUtc)
     {
         var validation = ValidateId(bundleRoot, id, out var path);
         if (!validation.Success)
@@ -295,7 +338,53 @@ public static class ConceptWriter
         return new WriteResult(true, $"Updated '{id}' status to {newStatus}.", id);
     }
 
-    public static WriteResult Delete(string bundleRoot, string id, string actor, DateTime atUtc)
+    public static WriteResult Delete(string bundleRoot, string id, string actor, DateTime atUtc) =>
+        Recorded(bundleRoot, actor, atUtc, "delete", _ => $"Delete {id}", null, () => DeleteCore(bundleRoot, id, actor, atUtc));
+
+    /// <summary>
+    /// Brings back a concept as it was in <paramref name="version"/>, as a new change: the history in between stays.
+    /// The restored text is a draft until someone reviews it again, like any other edit.
+    /// </summary>
+    public static WriteResult Restore(string bundleRoot, string id, string version, string actor, DateTime atUtc)
+    {
+        var commit = version.TrimEnd('^');
+        var shortVersion = (commit.Length > 7 ? commit[..7] : commit) + (version.EndsWith('^') ? "^" : "");
+        return Recorded(bundleRoot, actor, atUtc, "restore", _ => $"Restore {id} to {shortVersion}", null, () =>
+        {
+            var validation = ValidateId(bundleRoot, id, out var path);
+            if (!validation.Success)
+            {
+                return validation;
+            }
+
+            if (BundleHistory.Problem(bundleRoot) is { } problem)
+            {
+                return new WriteResult(false, problem, id);
+            }
+
+            if (BundleHistory.Read(bundleRoot, id, version) is not { } text)
+            {
+                return new WriteResult(false, $"'{id}' has no version {version}.", id);
+            }
+
+            var (frontmatter, body) = SplitFrontmatter(text.ReplaceLineEndings("\n"));
+            if (frontmatter is null)
+            {
+                return new WriteResult(false, $"Version {version} of '{id}' has no frontmatter block.", id);
+            }
+
+            ReplaceOrAddLine(frontmatter, @"^generated:\s*\{", $"generated: {{ by: {actor}, at: {atUtc:yyyy-MM-ddTHH:mm:ssZ} }}");
+            ReplaceOrAddLine(frontmatter, @"^status:\s*\S+", "status: draft");
+            RemoveKey(frontmatter, "verified");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "---\n" + string.Join('\n', frontmatter) + "\n---\n" + body);
+            ConceptLog.Append(bundleRoot, $"**Restore** — restored `{id}` to the version from {shortVersion} (by {actor}).", atUtc);
+            return new WriteResult(true, $"Restored '{id}' to {shortVersion} as a draft.", id);
+        });
+    }
+
+    private static WriteResult DeleteCore(string bundleRoot, string id, string actor, DateTime atUtc)
     {
         var validation = ValidateId(bundleRoot, id, out var path);
         if (!validation.Success)
@@ -311,6 +400,40 @@ public static class ConceptWriter
         File.Delete(path);
         ConceptLog.Append(bundleRoot, $"**Deletion** — `{id}` deleted by {actor}.", atUtc);
         return new WriteResult(true, $"Deleted '{id}'.", id);
+    }
+
+    private static WriteResult Recorded(
+        string bundleRoot, string actor, DateTime atUtc, string action, Func<string, string> summary, string? detail, Func<WriteResult> write) =>
+        BundleHistory.Exclusive(bundleRoot, () =>
+        {
+            var result = write();
+            if (!result.Success || result.ConceptId is not { } id || !BundleHistory.IsOn(bundleRoot))
+            {
+                return result;
+            }
+
+            var problem = BundleHistory.Record(bundleRoot, [id + ".md", "log.md"], actor, action, id, summary(id), detail, atUtc);
+            return problem is null ? result : result with { Message = $"{result.Message} The change wasn't added to the bundle's history: {problem}" };
+        });
+
+    // The frontmatter lines and everything after the closing ---, or null lines when there's no block.
+    private static (List<string>? Frontmatter, string Body) SplitFrontmatter(string text)
+    {
+        var lines = text.Split('\n');
+        if (lines.Length == 0 || lines[0].TrimEnd('\r') != "---")
+        {
+            return (null, text);
+        }
+
+        for (var i = 1; i < lines.Length; i++)
+        {
+            if (lines[i].TrimEnd('\r') == "---")
+            {
+                return (lines[1..i].ToList(), string.Join('\n', lines[(i + 1)..]));
+            }
+        }
+
+        return (null, text);
     }
 
     private static WriteResult ValidateId(string bundleRoot, string id, out string fullPath)

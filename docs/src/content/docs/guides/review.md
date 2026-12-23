@@ -31,6 +31,56 @@ verified: { by: human:jane.doe, at: 2026-08-20T09:12:00Z }
 
 `log.md` shows the order things happened in, which the diff alone doesn't.
 
+## History
+
+Added in v0.3.0. Make the bundle a git repository and turn history on in its
+[spec](/compendium/guides/bundles/#the-bundle-spec):
+
+```bash
+cd my-catalog
+git init && git add -A && git commit -m "Start"
+```
+
+```json
+{ "history": "git" }
+```
+
+From then on, every change Compendium makes is one commit: an edit, a link, a flag, an approval, a
+deletion, a restore, or an ingestion run. The Web UI, the API, the agent and the CLI all record
+their changes this way.
+
+- **Who:** the commit's author is whoever made the change (`human:jdoe@agency.gov` with sign-in
+  on, or the agent or process). The committer is `Compendium`.
+- **What:** each commit holds only the files the change touched, the concept and `log.md`. Other
+  files in the repository, staged or not, are left as they are, so you can still edit and commit
+  by hand next to it.
+- **Why:** the commit message says what happened (`Approve systems/billing-service`) and carries a
+  flag's reason. The `Compendium-Actor`, `Compendium-Action` and `Compendium-Concept` trailers let
+  other tools read it.
+
+Compendium commits without running the repository's hooks and without signing. If a change can't
+be committed (git isn't installed, or the folder isn't a repository), the change is still made,
+and the message says it wasn't added to the history.
+
+### Comparing and restoring
+
+A concept's page has a **History** card listing its changes, flags included, newest first. **What
+changed** shows the lines a change added and removed; **Compare with now** shows how the concept
+differs today. The **History** page lists the bundle's recent changes and the concepts that were
+deleted; a deleted concept's page shows its history too.
+
+A contributor can **restore** an earlier version. Restoring is a new change, so nothing in between
+is lost. The restored concept is a `draft` without `verified`, like any edit, and a reviewer
+approves it again.
+
+The API has the same: see [History](/compendium/reference/api/#history).
+
+:::caution
+A deleted concept stays in git history, and anyone who can read the bundle can read it there. If
+content was put in the wrong bundle, deleting it isn't enough: remove it from the repository's
+history too, with a tool such as `git filter-repo`, and from every clone.
+:::
+
 ## Flags
 
 When the agent finds a concept that looks wrong or out of date, it can flag it for review.

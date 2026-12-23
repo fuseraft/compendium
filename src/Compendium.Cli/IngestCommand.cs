@@ -43,6 +43,11 @@ public static class IngestCommand
             $"Processed {result.FilesProcessed} file(s): created {result.ConceptsCreated} concept(s), " +
             $"refreshed {result.ConceptsRefreshed} unreviewed import(s) in {bundle}");
 
+        if (result.HistoryProblem is not null)
+        {
+            Console.Error.WriteLine($"The run wasn't added to the bundle's history: {result.HistoryProblem}");
+        }
+
         if (result.KeptConcepts.Count > 0)
         {
             Console.WriteLine($"Kept {result.KeptConcepts.Count} reviewed or hand-written concept(s) unchanged:");
