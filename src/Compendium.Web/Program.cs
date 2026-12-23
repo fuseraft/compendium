@@ -30,6 +30,8 @@ var auth = AuthSettings.FromConfiguration(builder.Configuration);
 builder.Services.AddSingleton(auth);
 builder.Services.AddSingleton(sp => AuditLog.FromConfiguration(
     sp.GetRequiredService<IConfiguration>(), auth, sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath));
+builder.Services.AddSingleton(sp => BookmarkStore.FromConfiguration(
+    sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IWebHostEnvironment>().ContentRootPath));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton(sp => BundleCatalog.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddSingleton<BundleAccess>();

@@ -35,7 +35,7 @@
             </ol>
         </nav>
 
-        <div class="d-flex justify-content-between align-items-start mb-4">
+        <div class="d-flex justify-content-between align-items-start mb-2">
             <div>
                 <h1>@concept.Title</h1>
                 <p class="lead text-muted">@concept.Description</p>
@@ -46,6 +46,8 @@
                 <span class="badge bg-light text-dark border fs-6 ms-2" title="Trust tier, from who verified this concept">@ConceptTrust.Label(ConceptTrust.Tier(concept))</span>
             </div>
         </div>
+
+        <Compendium.Web.Components.Bookmarks.BookmarkBar ConceptId="@concept.Id" />
 
         @if (ConceptTrust.IsStale(concept, DateTimeOffset.UtcNow))
         {

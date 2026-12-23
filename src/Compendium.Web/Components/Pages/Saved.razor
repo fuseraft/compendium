@@ -1,0 +1,198 @@
+@page "/saved"
+@rendermode InteractiveServer
+@using Compendium.Web.Services
+@inject BundleService BundleService
+@inject BookmarkStore Store
+
+<PageTitle>Saved - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <h1>Saved</h1>
+    <p class="text-muted">
+        Your bookmarks in this bundle. Save a concept from its page.
+        @if (BundleService.SignInRequired)
+        {
+            <span>Share a folder with colleagues who can read this bundle: they see it under <strong>Shared with you</strong>.</span>
+        }
+    </p>
+
+    @if (message is not null)
+    {
+        <div class="alert @(succeeded ? "alert-success" : "alert-danger")" id="saved-message">@message</div>
+    }
+
+    <div class="d-flex gap-2 mb-4" style="max-width: 32rem">
+        <input class="form-control" id="new-folder" placeholder="New folder name" @bind="newName" />
+        <button class="btn btn-outline-primary" @onclick="Create">Add folder</button>
+    </div>
+
+    @foreach (var folder in folders)
+    {
+        <div class="card mb-3 bookmark-folder" data-folder="@folder.Id">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                @if (renaming == folder.Id)
+                {
+                    <div class="d-flex gap-2">
+                        <input class="form-control form-control-sm rename-input" @bind="renameTo" />
+                        <button class="btn btn-sm btn-primary" @onclick="() => Rename(folder.Id)">Rename</button>
+                        <button class="btn btn-sm btn-link" @onclick="() => renaming = null">Cancel</button>
+                    </div>
+                }
+                else
+                {
+                    <h5 class="mb-0">@folder.Name <span class="text-muted small">· @folder.Items.Count</span></h5>
+                }
+                @if (folder.Id != BookmarkStore.DefaultFolder && renaming != folder.Id)
+                {
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-secondary" @onclick="() => (renaming, renameTo) = (folder.Id, folder.Name)">Rename</button>
+                        <button class="btn btn-outline-danger delete-folder" @onclick="() => Delete(folder.Id)">Delete</button>
+                    </div>
+                }
+            </div>
+            <div class="card-body">
+                @Items(folder, own: true)
+                @if (BundleService.SignInRequired)
+                {
+                    <div class="d-flex gap-2 mt-3">
+                        <input class="form-control form-control-sm share-input" placeholder="Share with: user names, separated by commas"
+                               value="@string.Join(", ", folder.SharedWith.Select(Display))" @onchange="e => SetShare(folder.Id, e.Value)" />
+                        <button class="btn btn-sm btn-outline-primary share-button" @onclick="() => Share(folder.Id)">Share</button>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    @if (shared.Count > 0)
+    {
+        <h2 class="h4 mt-5">Shared with you</h2>
+        @foreach (var folder in shared)
+        {
+            <div class="card mb-3 shared-folder">
+                <div class="card-header"><h5 class="mb-0">@folder.Name <span class="text-muted small">· from @Display(folder.Owner)</span></h5></div>
+                <div class="card-body">@Items(folder, own: false)</div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<BookmarkFolder> folders = [];
+    private IReadOnlyList<BookmarkFolder> shared = [];
+    private readonly Dictionary<string, string> shareText = [];
+    private string newName = "";
+    private string? renaming;
+    private string renameTo = "";
+    private string? message;
+    private bool succeeded;
+
+    private void SetShare(string id, object? value) => shareText[id] = value?.ToString() ?? "";
+
+    private static string Display(string actor) => actor.StartsWith("human:", StringComparison.Ordinal) ? actor[6..] : actor;
+
+    private RenderFragment Items(BookmarkFolder folder, bool own) => __builder =>
+    {
+        var concepts = BundleService.CurrentBundle?.Concepts;
+        if (folder.Items.Count == 0)
+        {
+            <p class="text-muted mb-0">Nothing here yet.</p>
+            return;
+        }
+
+        <ul class="list-unstyled mb-0">
+            @foreach (var item in folder.Items)
+            {
+                <li class="d-flex justify-content-between align-items-center py-1 bookmark-item">
+                    @if (concepts?.GetValueOrDefault(item.Concept) is { } concept)
+                    {
+                        <span><a href="/concept/@concept.Id">@concept.Title</a> <span class="text-muted small">@concept.Id</span></span>
+                    }
+                    else
+                    {
+                        <span class="text-muted"><code>@item.Concept</code> no longer exists</span>
+                    }
+                    @if (own)
+                    {
+                        <button class="btn btn-sm btn-link text-danger" @onclick="() => Remove(folder.Id, item.Concept)">Remove</button>
+                    }
+                </li>
+            }
+        </ul>
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await BundleService.InitializeAsync();
+        Load();
+    }
+
+    private void Load()
+    {
+        if (BundleService.Current is { } bundle)
+        {
+            folders = Store.Folders(bundle, BundleService.Actor);
+            shared = Store.SharedWith(bundle, BundleService.Actor);
+        }
+    }
+
+    private void Done(string? problem, string success)
+    {
+        (message, succeeded) = (problem ?? success, problem is null);
+        Load();
+    }
+
+    private void Create()
+    {
+        if (BundleService.Current is { } bundle)
+        {
+            Done(Store.CreateFolder(bundle, BundleService.Actor, newName, out _), $"Added {newName.Trim()}.");
+            if (succeeded)
+            {
+                newName = "";
+            }
+        }
+    }
+
+    private void Rename(string id)
+    {
+        if (BundleService.Current is { } bundle)
+        {
+            Done(Store.Rename(bundle, BundleService.Actor, id, renameTo), "Renamed.");
+            renaming = succeeded ? null : renaming;
+        }
+    }
+
+    private void Delete(string id)
+    {
+        if (BundleService.Current is { } bundle)
+        {
+            Done(Store.DeleteFolder(bundle, BundleService.Actor, id), "Folder deleted.");
+        }
+    }
+
+    private void Remove(string folder, string concept)
+    {
+        if (BundleService.Current is { } bundle)
+        {
+            Done(Store.Toggle(bundle, BundleService.Actor, folder, concept, DateTime.UtcNow), "Removed.");
+        }
+    }
+
+    private void Share(string id)
+    {
+        if (BundleService.Current is not { } bundle || !BundleService.SignInRequired || !shareText.TryGetValue(id, out var text))
+        {
+            return;
+        }
+
+        var people = text.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(AuthClaims.ActorFor).ToList();
+        var problem = Store.Share(bundle, BundleService.Actor, id, people);
+        if (problem is null)
+        {
+            BundleService.Audit("bookmark-share", id, detail: string.Join(", ", people));
+        }
+
+        Done(problem, people.Count == 0 ? "No longer shared." : $"Shared with {string.Join(", ", people.Select(Display))}.");
+    }
+}

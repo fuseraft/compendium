@@ -56,6 +56,7 @@ public partial class SignInTests : IDisposable
             builder.UseSetting("Compendium:Bundles:1:Id", "eng");
             builder.UseSetting("Compendium:Bundles:1:Path", Path.Combine(_dir, "eng"));
             builder.UseSetting("Compendium:Bundles:1:Readers:0", EngReaders);
+            builder.UseSetting("Compendium:DataPath", Path.Combine(_dir, "data"));
             builder.UseSetting("Compendium:Bundles:0:Level", "2");
             builder.UseSetting("Compendium:Bundles:0:ReleaseAuthorities:0", HrRelease);
             builder.UseSetting("Compendium:Bundles:1:Level", "1");
@@ -320,6 +321,32 @@ public partial class SignInTests : IDisposable
             Json("""{"concept":"systems/billing-service","target":"eng","type":"System","title":"Invoicing","body":"Sends invoices."}"""));
 
         Assert.Equal(HttpStatusCode.BadRequest, drafted.StatusCode);
+    }
+
+    [Fact]
+    public async Task ASharedFolderReachesOnlyThoseNamedWhoCanReadTheBundle()
+    {
+        await using var factory = Factory();
+        using var ann = Client(factory);
+        using var bob = Client(factory);
+        using var eve = Client(factory);
+        await SignInAs(ann, "ann@agency.gov", HrReaders);
+        await SignInAs(bob, "bob@agency.gov", HrReaders);
+        await SignInAs(eve, "eve@agency.gov", EngReaders);
+
+        await ann.PostAsync("/api/bookmarks?bundle=hr", Json("""{"action":"create","name":"Onboarding"}"""));
+        var folders = JsonDocument.Parse(await ann.GetStringAsync("/api/bookmarks?bundle=hr")).RootElement.GetProperty("folders");
+        var id = folders[1].GetProperty("id").GetString();
+        await ann.PostAsync("/api/bookmarks?bundle=hr", Json($$"""{"action":"toggle","folder":"{{id}}","concept":"systems/billing-service"}"""));
+        var share = await ann.PostAsync("/api/bookmarks?bundle=hr", Json($$"""{"action":"share","folder":"{{id}}","people":["bob@agency.gov","eve@agency.gov"]}"""));
+        Assert.Equal(HttpStatusCode.OK, share.StatusCode);
+
+        var bobs = JsonDocument.Parse(await bob.GetStringAsync("/api/bookmarks?bundle=hr")).RootElement.GetProperty("shared");
+        Assert.Equal("Billing Service", bobs[0].GetProperty("items")[0].GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await eve.GetAsync("/api/bookmarks?bundle=hr")).StatusCode);
+        Assert.Equal(0, JsonDocument.Parse(await eve.GetStringAsync("/api/bookmarks?bundle=eng")).RootElement.GetProperty("shared").GetArrayLength());
+        var toggleOthers = await bob.PostAsync("/api/bookmarks?bundle=hr", Json($$"""{"action":"toggle","folder":"{{id}}","concept":"systems/billing-service"}"""));
+        Assert.Equal(HttpStatusCode.BadRequest, toggleOthers.StatusCode);
     }
 
     [Fact]

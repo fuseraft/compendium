@@ -46,3 +46,7 @@ Thumbs.db
 catalog/intcat/
 catalog/datamaps/
 datamaps/
+
+# Compendium.Web server state when run from the source tree
+src/Compendium.Web/audit/
+src/Compendium.Web/data/
