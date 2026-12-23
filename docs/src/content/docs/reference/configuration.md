@@ -54,6 +54,7 @@ variables (`:` becomes `__`), or command-line options (`--Key value`).
 | `Compendium:BundlePath` | `catalog/sample` | The one bundle served when `Compendium:Bundles` is empty, relative to the working directory. Ignored if it doesn't exist. |
 | `Compendium:Auth:Mode` | `None` | `Saml` turns on sign-in. See [Sign-in and roles](/compendium/guides/sign-in/#configure-it) for the `Compendium:Auth:*` keys and each bundle's role lists. |
 | `Compendium:DataPath` | `data` | The folder for what the server keeps about people rather than bundles, such as [bookmarks](/compendium/guides/web-ui/#bookmarks). Keep it on storage cleared for the most restricted bundle the server serves, since it holds those bundles' concept ids. |
+| `Compendium:Recognition:Enabled` | `false` | Show [recognition](/compendium/guides/web-ui/#profiles) on profiles, for work others rely on. |
 | `Compendium:Usage:Enabled` | `true` | Count how each bundle's concepts are used, for [Reports](/compendium/guides/web-ui/#usage-and-content-health). Counts only, never who. |
 | `Compendium:Usage:KeepSearchText` | `false` | Also keep the text of searches that found nothing, so curators see what people couldn't find. |
 | `Compendium:Audit:Path` | `audit` when sign-in is on, otherwise off | The folder for the daily audit log files. Setting it turns the log on without sign-in too. |

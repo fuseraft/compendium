@@ -1,0 +1,98 @@
+@page "/people/{PersonActor}"
+@page "/profile"
+@rendermode InteractiveServer
+@using Compendium.Okf
+@using Compendium.Web.Services
+@inject BundleService BundleService
+@inject UsageStore Usage
+@inject BookmarkStore Bookmarks
+@inject IConfiguration Configuration
+
+<PageTitle>@Display - Compendium</PageTitle>
+
+<div class="container mt-4">
+    <h1 id="profile-name">@Display</h1>
+    <p class="text-muted">What @(IsMe ? "you've" : "they've") contributed to <strong>@BundleService.Current?.Name</strong>, from the bundle's own records.</p>
+
+    @if (profile is null)
+    {
+        <div class="alert alert-secondary">Open a bundle to see contributions to it.</div>
+    }
+    else
+    {
+        @if (profile.Recognitions.Count > 0)
+        {
+            <div class="d-flex flex-wrap gap-2 mb-4" id="profile-recognitions">
+                @foreach (var recognition in profile.Recognitions)
+                {
+                    <div class="card recognition">
+                        <div class="card-body py-2">
+                            <strong>@recognition.Name</strong>
+                            <div class="small text-muted">@recognition.Why</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (profile.IsEmpty)
+        {
+            <div class="alert alert-info">Nothing in this bundle yet.</div>
+        }
+        else
+        {
+            <div class="row g-3 mb-4">
+                <div class="col-md-3"><div class="card"><div class="card-body"><div class="fs-3" id="profile-wrote">@profile.Wrote.Count</div><div class="text-muted small">concepts written</div></div></div></div>
+                <div class="col-md-3"><div class="card"><div class="card-body"><div class="fs-3">@profile.Comments</div><div class="text-muted small">comments and replies</div></div></div></div>
+                <div class="col-md-3"><div class="card"><div class="card-body"><div class="fs-3">@profile.CorrectionsAccepted</div><div class="text-muted small">corrections accepted</div></div></div></div>
+                <div class="col-md-3"><div class="card"><div class="card-body"><div class="fs-3">@profile.ItemsAccepted</div><div class="text-muted small">submitted items accepted</div></div></div></div>
+            </div>
+
+            @if (profile.Wrote.Count > 0)
+            {
+                <h2 class="h5">Wrote</h2>
+                <ul class="list-group mb-4" id="profile-wrote-list">
+                    @foreach (var concept in profile.Wrote)
+                    {
+                        <li class="list-group-item"><a href="/concept/@concept.Id">@concept.Title</a> <span class="badge bg-light text-dark border">@concept.Status</span></li>
+                    }
+                </ul>
+            }
+
+            @if (profile.Verified.Count > 0)
+            {
+                <h2 class="h5">Reviewed</h2>
+                <ul class="list-group mb-4" id="profile-verified-list">
+                    @foreach (var concept in profile.Verified)
+                    {
+                        <li class="list-group-item"><a href="/concept/@concept.Id">@concept.Title</a></li>
+                    }
+                </ul>
+            }
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string? PersonActor { get; set; }
+
+    private ContributionProfile? profile;
+
+    private string Actor => PersonActor ?? BundleService.Actor;
+
+    private bool IsMe => Actor == BundleService.Actor;
+
+    private string Display => Actor.StartsWith("human:", StringComparison.Ordinal) ? Actor[6..] : Actor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await BundleService.InitializeAsync();
+        if (BundleService.Current is { } entry && BundleService.CurrentBundle is { } bundle)
+        {
+            var recognize = Configuration.GetValue("Compendium:Recognition:Enabled", false);
+            profile = ContributionProfile.Build(entry, bundle, Actor, Usage, Bookmarks, recognize, DateTime.UtcNow);
+            BundleService.Audit("profile", Actor);
+        }
+    }
+}

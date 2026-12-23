@@ -113,6 +113,10 @@
                 </div>
                 <div class="card-body">
                     @RenderFrontmatterValue(genObj)
+                    @if (Services.BundleService.GeneratedBy(concept) is { } author)
+                    {
+                        <a class="small" id="author-profile" href="/people/@Uri.EscapeDataString(author)">What else they've contributed</a>
+                    }
                 </div>
             </div>
         }

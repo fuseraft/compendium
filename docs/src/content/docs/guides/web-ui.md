@@ -31,6 +31,7 @@ Then open <http://localhost:5050>. It's meant for the person running it. Read
 | **Chat** | Ask the agent about the bundle. Read-only. Each answer lists the concepts the agent read, with their trust. See [Chat](/compendium/guides/chat/). |
 | **Ingest** | Upload files, ingest a local directory, or have the agent analyze a git repository. See [Ingestion](/compendium/guides/ingestion/#from-the-web-ui). |
 | **Reports** | For a bundle's curators: how its concepts are used, and which may need attention. See [Usage and content health](#usage-and-content-health). |
+| **Your contributions** | What you've written, reviewed, commented and submitted in the bundle. See [Profiles](#profiles). |
 | **Saved** | Your bookmarks in the bundle, in folders. Save a concept from its page; with sign-in on, share a folder with colleagues. See [Bookmarks](#bookmarks). |
 | **Submissions** | Contributors submit text, files or a form, and follow what reviewers decided; reviewers decide on each item. See [Submissions](/compendium/guides/submissions/). |
 | **Review** | Approve or delete drafts, and see the bundle's open comments, corrections and review requests. See [Review](/compendium/guides/review/). |
@@ -94,6 +95,26 @@ work in it.
 With sign-in on, you can share a folder: list the user names it's for. Each of them sees it under
 **Shared with you**, read-only, but only in that bundle, so only if they can read it; anyone else
 named sees nothing. Sharing is in the [audit log](/compendium/guides/sign-in/#the-audit-log).
+
+### Profiles
+
+Added in v0.3.0. **Your contributions** shows what you've done in the bundle you're working in: the
+concepts you wrote, the ones you reviewed, your comments and replies, corrections of yours that were
+accepted, and submitted items that were. A concept's **Generation Info** links to its author's page.
+Everything comes from the bundle's own records, so a profile only shows a bundle to people who can
+read it.
+
+Set `Compendium:Recognition:Enabled` to `true` to show recognition on profiles. It rewards work other
+people rely on, never volume:
+
+| Recognition | For |
+|-------------|-----|
+| **Relied on** | A stable concept you wrote was cited by the assistant 5 times this year, or 3 people bookmarked it. |
+| **Sharp eye** | A correction you suggested was accepted. |
+| **Shares what they know** | An item you submitted was accepted. |
+| **Constructive reviewer** | 3 reviews where you asked for changes or turned something down, which always come with a reason. |
+
+Approving is never counted: a reviewer's job is to judge, and nothing should reward approving more.
 
 ### Usage and content health
 
