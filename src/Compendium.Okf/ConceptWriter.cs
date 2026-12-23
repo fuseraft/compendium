@@ -23,9 +23,10 @@ public static class ConceptWriter
         DateTime atUtc,
         string status = "draft",
         bool dedupeOnCollision = true,
-        bool addAgentAuthoredTag = true) =>
-        Recorded(bundleRoot, actor, atUtc, "create", id => $"Create {id}", null,
-            () => CreateCore(bundleRoot, type, title, description, body, tags, actor, atUtc, status, dedupeOnCollision, addAgentAuthoredTag));
+        bool addAgentAuthoredTag = true,
+        string? verifiedBy = null) =>
+        Recorded(bundleRoot, verifiedBy ?? actor, atUtc, "create", id => $"Create {id}", null,
+            () => CreateCore(bundleRoot, type, title, description, body, tags, actor, atUtc, status, dedupeOnCollision, addAgentAuthoredTag, verifiedBy ?? actor));
 
     private static WriteResult CreateCore(
         string bundleRoot,
@@ -38,7 +39,8 @@ public static class ConceptWriter
         DateTime atUtc,
         string status,
         bool dedupeOnCollision,
-        bool addAgentAuthoredTag)
+        bool addAgentAuthoredTag,
+        string verifiedBy)
     {
         var normalizedStatus = string.IsNullOrWhiteSpace(status) ? "draft" : status.Trim().ToLowerInvariant();
         if (!ValidStatuses.Contains(normalizedStatus))
@@ -83,7 +85,7 @@ public static class ConceptWriter
                 sb.AppendLine($"generated: {{ by: {actor}, at: {atUtc:yyyy-MM-ddTHH:mm:ssZ} }}");
                 if (normalizedStatus == "stable")
                 {
-                    sb.AppendLine($"verified: {{ by: {actor}, at: {atUtc:yyyy-MM-ddTHH:mm:ssZ} }}");
+                    sb.AppendLine($"verified: {{ by: {verifiedBy}, at: {atUtc:yyyy-MM-ddTHH:mm:ssZ} }}");
                 }
                 sb.AppendLine("---");
                 sb.AppendLine();

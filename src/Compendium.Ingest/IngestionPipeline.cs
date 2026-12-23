@@ -73,6 +73,23 @@ public sealed class IngestionPipeline
 
     private const string Actor = "process:compendium-ingest/0.1";
 
+    /// <summary>The records in one file, without writing anything; null when its format isn't supported.</summary>
+    public IReadOnlyList<ExtractedRecord>? Extract(string file)
+    {
+        if (!ExtractorsByExtension.TryGetValue(Path.GetExtension(file), out var entry))
+        {
+            return null;
+        }
+
+        var size = new FileInfo(file).Length;
+        if (size > MaxFileSizeBytes)
+        {
+            throw new InvalidOperationException($"The file is {size / (1024 * 1024)} MB, over the {MaxFileSizeBytes / (1024 * 1024)} MB limit.");
+        }
+
+        return entry.Extractor.Extract(file);
+    }
+
     public IngestionResult Ingest(string sourcePath, string bundleRoot, string conceptType = "Document")
     {
         var files = File.Exists(sourcePath)

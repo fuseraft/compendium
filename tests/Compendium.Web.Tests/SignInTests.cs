@@ -234,6 +234,47 @@ public partial class SignInTests : IDisposable
     }
 
     [Fact]
+    public async Task SubmittersSeeTheirOwnAndAnotherReviewerDecides()
+    {
+        await using var factory = Factory();
+        using var sam = Client(factory);
+        using var ann = Client(factory);
+        using var rae = Client(factory);
+        await SignInAs(sam, "sam@agency.gov", HrContributors);
+        await SignInAs(ann, "ann@agency.gov", HrContributors);
+        await SignInAs(rae, "rae@agency.gov", HrReviewers);
+        using var reader = Client(factory);
+        await SignIn(reader, HrReaders);
+
+        var created = await sam.PostAsync("/api/submissions?bundle=hr", Json("""{"title":"Leave policy","items":[{"title":"Leave","content":"Two weeks."}]}"""));
+        var id = System.Text.Json.JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetString();
+        const string decide = """{"action":"decide","item":"i1","outcome":"record"}""";
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsync("/api/submissions?bundle=hr", Json("""{"title":"x","items":[{"title":"a","content":"b"}]}"""))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await ann.GetAsync($"/api/submissions/{id}?bundle=hr")).StatusCode);
+        Assert.DoesNotContain(id!, await ann.GetStringAsync("/api/submissions?bundle=hr"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await sam.PostAsync($"/api/submissions/{id}?bundle=hr", Json(decide))).StatusCode);
+        Assert.Contains(id!, await rae.GetStringAsync("/api/submissions?bundle=hr"));
+        Assert.Equal(HttpStatusCode.OK, (await rae.PostAsync($"/api/submissions/{id}?bundle=hr", Json(decide))).StatusCode);
+        Assert.Contains("\"by\":\"human:rae@agency.gov\"", await sam.GetStringAsync($"/api/submissions/{id}?bundle=hr"));
+    }
+
+    [Fact]
+    public async Task AReviewerDoesNotDecideOnTheirOwnSubmission()
+    {
+        await using var factory = Factory();
+        using var rae = Client(factory);
+        await SignInAs(rae, "rae@agency.gov", HrReviewers);
+
+        var created = await rae.PostAsync("/api/submissions?bundle=hr", Json("""{"title":"Mine","items":[{"title":"a","content":"b"}]}"""));
+        var id = System.Text.Json.JsonDocument.Parse(await created.Content.ReadAsStringAsync()).RootElement.GetProperty("id").GetString();
+        var own = await rae.PostAsync($"/api/submissions/{id}?bundle=hr", Json("""{"action":"decide","item":"i1","outcome":"record"}"""));
+
+        Assert.Equal(HttpStatusCode.Forbidden, own.StatusCode);
+        Assert.Contains("Another reviewer", await own.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task ContributorWritesDraftsAttributedToThem()
     {
         await using var factory = Factory();
