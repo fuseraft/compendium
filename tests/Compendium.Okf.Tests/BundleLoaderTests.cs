@@ -49,4 +49,36 @@ public class BundleLoaderTests
 
         Assert.Null(resolved);
     }
+
+    [Fact]
+    public void LinkLeadingOutOfTheBundleIsNotLoaded()
+    {
+        var root = Directory.CreateTempSubdirectory("compendium-loader-").FullName;
+        var other = Directory.CreateTempSubdirectory("compendium-other-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "own.md"), "---\ntype: Note\n---\nmine\n");
+            Directory.CreateDirectory(Path.Combine(other, "secret"));
+            File.WriteAllText(Path.Combine(other, "secret", "plan.md"), "---\ntype: Note\n---\nrestricted\n");
+            File.WriteAllText(Path.Combine(other, "single.md"), "---\ntype: Note\n---\nrestricted\n");
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(root, "linked"), Path.Combine(other, "secret"));
+                File.CreateSymbolicLink(Path.Combine(root, "single.md"), Path.Combine(other, "single.md"));
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                return;
+            }
+
+            var bundle = BundleLoader.LoadBundle(root);
+
+            Assert.Equal(["own"], bundle.Concepts.Keys);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(other, recursive: true);
+        }
+    }
 }

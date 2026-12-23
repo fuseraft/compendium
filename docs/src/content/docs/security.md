@@ -45,8 +45,8 @@ assumes some will.
 
 ## The Web UI and REST API
 
-They have no sign-in. Anyone who can reach them can read and change the loaded bundle and use the
-configured model.
+They have no sign-in yet. Anyone who can reach them can read and change every bundle the server
+serves and use the configured model.
 
 - They listen on localhost by default.
 - They only answer requests addressed to `localhost`, `127.0.0.1` or `[::1]` (`AllowedHosts`).
@@ -57,7 +57,16 @@ Don't expose them to a network you don't trust. To serve them to other machines,
 `AllowedHosts` to the host name you use, and put an authenticating reverse proxy in front.
 
 **Load Bundle**, **New Bundle** and the Ingest page's **Local Directory** take paths on the server
-machine. Whoever can use the Web UI can read and write wherever the server's OS user can.
+machine. Whoever can use the Web UI can read and write wherever the server's OS user can. Set
+`Compendium:AllowFolderAccess` to `false` to turn all of that off, so the UI works only with the
+bundles in its configuration and shows no server paths.
+
+**Each bundle is a boundary.** Pages, chats and API calls work in one bundle at a time, and the
+agent only sees the bundle it was started in. The server refuses a bundle whose folder is inside
+another's, or reaches it through a link, and the loader skips any file that links out of its
+bundle, so one bundle's files never show up in another. Keep content that must stay apart, such
+as CUI, in its own bundle. Sign-in and per-bundle access are planned; until then, everyone who
+reaches the server can use every bundle on it.
 
 ## The API key
 
@@ -74,6 +83,8 @@ line, where other users could see it with `ps`. For scripts, `LITELLM_API_KEY` s
 - An ingested document or an agent getting a concept saved as `stable` or `verified`, or
   replacing one that a person reviewed.
 - A concept id or ingested file writing outside the bundle.
+- A page, chat or API call showing one bundle's content while working in another, or a server
+  with folder access off opening a folder by path.
 - A web page you visit reaching the Web UI or API.
 - The API key reaching a file, a log or the model.
 

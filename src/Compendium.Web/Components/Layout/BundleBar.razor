@@ -1,0 +1,16 @@
+@inject Services.BundleService BundleService
+
+@if (BundleService.Current is { } current)
+{
+    <span class="bundle-current me-auto">
+        <span class="text-muted">Bundle:</span> <strong>@current.Name</strong>
+        @if (BundleService.Available.Count > 1 || BundleService.AllowFolderAccess)
+        {
+            <a href="/load-bundle" class="ms-2">Switch</a>
+        }
+    </span>
+}
+
+@code {
+    protected override async Task OnInitializedAsync() => await BundleService.InitializeAsync();
+}

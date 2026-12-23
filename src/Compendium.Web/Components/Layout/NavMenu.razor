@@ -1,4 +1,6 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
+﻿@inject Services.BundleCatalog Catalog
+
+<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
         <a class="navbar-brand" href="">Compendium</a>
     </div>
@@ -32,15 +34,18 @@
             </NavLink>
         </div>
 
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="new-bundle">
-                <span class="bi bi-folder-plus-fill-nav-menu" aria-hidden="true"></span> New Bundle
-            </NavLink>
-        </div>
+        @if (Catalog.AllowFolderAccess)
+        {
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="new-bundle">
+                    <span class="bi bi-folder-plus-fill-nav-menu" aria-hidden="true"></span> New Bundle
+                </NavLink>
+            </div>
+        }
 
         <div class="nav-item px-3">
             <NavLink class="nav-link" href="load-bundle">
-                <span class="bi bi-folder-fill-nav-menu" aria-hidden="true"></span> Load Bundle
+                <span class="bi bi-folder-fill-nav-menu" aria-hidden="true"></span> @(Catalog.AllowFolderAccess ? "Load Bundle" : "Bundles")
             </NavLink>
         </div>
 

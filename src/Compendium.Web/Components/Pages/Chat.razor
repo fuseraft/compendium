@@ -143,6 +143,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await BundleService.InitializeAsync();
         if (BundleService.CurrentBundle == null)
             return;
 
@@ -227,7 +228,7 @@
         var transcript = new System.Text.StringBuilder();
         transcript.AppendLine("# Compendium Chat Transcript");
         transcript.AppendLine($"Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-        transcript.AppendLine($"Bundle: {BundleService.BundlePath}");
+        transcript.AppendLine($"Bundle: {BundleService.Current?.Name}");
         transcript.AppendLine();
         transcript.AppendLine("---");
         transcript.AppendLine();

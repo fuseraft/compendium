@@ -130,8 +130,9 @@
     private bool isProcessing = false;
     private string? errorMessage = null;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        await BundleService.InitializeAsync();
         LoadDraftConcepts();
     }
 

@@ -277,3 +277,19 @@ h1:focus {
 .form-check-input:focus, .form-select:focus {
     border-color: var(--fr-primary);
 }
+
+.bundle-marking {
+    background-color: #3b2a55;
+    color: #ffffff;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-align: center;
+    text-transform: uppercase;
+    padding: 0.25rem 1rem;
+}
+
+.bundle-current {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

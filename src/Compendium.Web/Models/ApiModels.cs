@@ -5,6 +5,21 @@ using Compendium.Okf;
 
 namespace Compendium.Web.Models;
 
+public sealed class BundleDto
+{
+    [JsonPropertyName("id")]
+    public required string Id { get; init; }
+
+    [JsonPropertyName("name")]
+    public required string Name { get; init; }
+
+    [JsonPropertyName("marking")]
+    public string? Marking { get; init; }
+
+    [JsonPropertyName("conceptCount")]
+    public int ConceptCount { get; init; }
+}
+
 public sealed class ApiErrorResponse
 {
     [JsonPropertyName("error")]

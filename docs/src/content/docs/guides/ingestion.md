@@ -83,7 +83,7 @@ Kept 1 reviewed or hand-written concept(s) unchanged:
 
 ## From the Web UI
 
-The [Web UI](/compendium/guides/web-ui/)'s **Ingest** page writes into the loaded bundle. Pick a
+The [Web UI](/compendium/guides/web-ui/)'s **Ingest** page writes into the bundle you're working in. Pick a
 concept type (one the bundle already has, or a new one), then one of:
 
 - **Upload Files**: send files from your browser, up to 200 MB each. They're ingested as one

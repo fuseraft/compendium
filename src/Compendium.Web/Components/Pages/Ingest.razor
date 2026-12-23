@@ -146,6 +146,8 @@
                                        disabled="@isProcessing" />
                                 <label class="btn btn-outline-primary" for="modeFiles">Upload Files</label>
 
+                                @if (BundleService.AllowFolderAccess)
+                                {
                                 <input type="radio" class="btn-check" name="ingestMode" id="modeDirectory"
                                        checked="@(ingestMode == "directory")"
                                        @onchange="@(e => ingestMode = "directory")"
@@ -157,6 +159,7 @@
                                        @onchange="@(e => ingestMode = "repository")"
                                        disabled="@isProcessing" />
                                 <label class="btn btn-outline-primary" for="modeRepository">Repository Integration</label>
+                                }
                             </div>
 
                             @if (ingestMode == "files")
@@ -324,8 +327,13 @@
                     </div>
                     <div class="card-body">
                         <dl class="mb-0">
-                            <dt>Path:</dt>
-                            <dd><code class="small">@BundleService.BundlePath</code></dd>
+                            <dt>Bundle:</dt>
+                            <dd>@BundleService.Current?.Name</dd>
+                            @if (BundleService.AllowFolderAccess)
+                            {
+                                <dt>Path:</dt>
+                                <dd><code class="small">@BundleService.BundlePath</code></dd>
+                            }
 
                             <dt>Concepts:</dt>
                             <dd>@BundleService.CurrentBundle.Concepts.Count</dd>
@@ -415,8 +423,9 @@
     private string? errorMessage = null;
     private IngestionResult? ingestionResult = null;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        await BundleService.InitializeAsync();
         LoadExistingTypes();
     }
 
@@ -560,7 +569,7 @@
 
     private async Task ProcessDirectory()
     {
-        if (string.IsNullOrWhiteSpace(directoryPath) || BundleService.BundlePath == null)
+        if (string.IsNullOrWhiteSpace(directoryPath) || BundleService.BundlePath == null || !BundleService.AllowFolderAccess)
             return;
 
         if (!Directory.Exists(directoryPath))
@@ -583,7 +592,7 @@
 
     private async Task ProcessRepository()
     {
-        if (string.IsNullOrWhiteSpace(repositoryPath) || BundleService.BundlePath == null)
+        if (string.IsNullOrWhiteSpace(repositoryPath) || BundleService.BundlePath == null || !BundleService.AllowFolderAccess)
             return;
 
         if (!Directory.Exists(repositoryPath))

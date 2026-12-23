@@ -8,7 +8,7 @@ people can rely on: someone reads it and either approves it or removes it.
 
 ## In the Web UI
 
-**Review** lists every `draft` in the loaded bundle, with its type, description and who generated
+**Review** lists every `draft` in the bundle you're working in, with its type, description and who generated
 it. For each one:
 
 - **Approve** sets `status: stable` and adds `verified: { by: user:web-ui, at: … }`.
