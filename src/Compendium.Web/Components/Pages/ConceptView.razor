@@ -10,9 +10,20 @@
 <div class="container mt-4">
     @if (concept == null)
     {
-        <div class="alert alert-danger">
-            Concept not found
-        </div>
+        @if (deleted is not null)
+        {
+            <div class="alert alert-warning">
+                <code>@deleted.Id</code> was deleted by @deleted.Author on @deleted.At.ToUniversalTime().ToString("yyyy-MM-dd").
+                Its history is below; a contributor can restore it as a draft.
+            </div>
+            <ConceptHistory ConceptId="@deleted.Id" Exists="false" OnRestored="Reload" />
+        }
+        else
+        {
+            <div class="alert alert-danger">
+                Concept not found
+            </div>
+        }
         <a href="/" class="btn btn-secondary">Back to Catalog</a>
     }
     else
@@ -141,6 +152,8 @@
             </div>
         }
 
+        <ConceptHistory ConceptId="@concept.Id" OnRestored="Reload" />
+
         <div class="mb-4">
             <a href="/" class="btn btn-secondary">Back to Catalog</a>
         </div>
@@ -152,6 +165,7 @@
     public string? ConceptId { get; set; }
 
     private Concept? concept;
+    private DeletedConcept? deleted;
     private bool isProcessing = false;
     private string? statusMessage = null;
     private bool statusSuccess = false;
@@ -159,14 +173,25 @@
     protected override async Task OnInitializedAsync()
     {
         await BundleService.InitializeAsync();
-        if (BundleService.CurrentBundle != null && ConceptId != null)
-        {
-            BundleService.CurrentBundle.Concepts.TryGetValue(ConceptId, out concept);
-        }
+        Reload();
 
         if (!RendererInfo.IsInteractive && ConceptId is not null)
         {
             BundleService.Audit("view", ConceptId, outcome: concept is null ? "not-found" : "ok");
+        }
+    }
+
+    private void Reload()
+    {
+        concept = null;
+        deleted = null;
+        if (BundleService.CurrentBundle != null && ConceptId != null)
+        {
+            BundleService.CurrentBundle.Concepts.TryGetValue(ConceptId, out concept);
+            if (concept is null && BundleHistory.IsOn(BundleService.BundlePath!))
+            {
+                deleted = BundleHistory.Deleted(BundleService.BundlePath!).FirstOrDefault(d => d.Id == ConceptId);
+            }
         }
     }
 
@@ -235,6 +260,7 @@
 
             if (result.Success)
             {
+                BundleService.ReloadBundle();
                 // Redirect to home after successful deletion
                 System.Threading.Tasks.Task.Delay(1500).ContinueWith(_ =>
                 {

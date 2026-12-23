@@ -65,6 +65,10 @@
                                     {
                                         <li class="text-danger">Failed Files: <strong>@ingestionResult.FailedFiles.Count</strong></li>
                                     }
+                                    @if (ingestionResult.HistoryProblem is not null)
+                                    {
+                                        <li class="text-danger">Not added to the bundle's history: @ingestionResult.HistoryProblem</li>
+                                    }
                                 </ul>
                                 <hr>
                                 <button class="btn btn-primary" @onclick="ReloadBundle">Reload Bundle to See New Concepts</button>

@@ -293,3 +293,22 @@ h1:focus {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+.diff-view {
+    font-size: 0.85rem;
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 0.375rem;
+    padding: 0.5rem 0;
+    max-height: 28rem;
+    overflow: auto;
+}
+
+.diff-view > span {
+    display: block;
+    padding: 0 0.75rem;
+    white-space: pre-wrap;
+}
+
+.diff-added { background: rgba(46, 160, 67, 0.15); }
+.diff-removed { background: rgba(248, 81, 73, 0.15); }
+.diff-hunk { color: var(--bs-secondary-color, #6c757d); }

@@ -1,0 +1,152 @@
+@using Compendium.Okf
+@inject Services.BundleService BundleService
+
+@if (entries is not null)
+{
+    <div class="card mb-4" id="history">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">History</h5>
+            <span class="text-muted small">@entries.Count change@(entries.Count == 1 ? "" : "s")</span>
+        </div>
+        @if (problem is not null)
+        {
+            <div class="card-body"><p class="text-muted mb-0">@problem</p></div>
+        }
+        else
+        {
+            <ul class="list-group list-group-flush">
+                @foreach (var entry in entries)
+                {
+                    var current = entry == entries[0] && Exists;
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong>@ActionLabel(entry.Action)</strong>
+                                <span class="text-muted">by @entry.Author, @entry.At.ToUniversalTime().ToString("yyyy-MM-dd HH:mm") UTC</span>
+                                <code class="ms-2 small">@entry.ShortCommit</code>
+                                @if (current)
+                                {
+                                    <span class="badge bg-light text-dark border ms-2">current</span>
+                                }
+                                <div class="small">@entry.Summary</div>
+                                @if (entry.Detail is not null)
+                                {
+                                    <div class="small text-muted">@entry.Detail</div>
+                                }
+                            </div>
+                            <div class="btn-group btn-group-sm ms-3 flex-shrink-0">
+                                <button class="btn btn-outline-secondary" @onclick="() => Show(entry, compare: false)">What changed</button>
+                                @if (!current)
+                                {
+                                    <button class="btn btn-outline-secondary" @onclick="() => Show(entry, compare: true)">Compare with now</button>
+                                }
+                            </div>
+                        </div>
+                        @if (selected == entry)
+                        {
+                            <div class="mt-3">
+                                <DiffView Lines="diff" EmptyText="@(comparing ? "The concept is the same as in this version." : "This change didn't alter the concept's text.")" />
+                                @if (!current && BundleService.Can(Services.BundleRole.Contributor) && restorable)
+                                {
+                                    <button class="btn btn-sm btn-outline-primary mt-2" @onclick="() => Restore(entry)" disabled="@busy">
+                                        Restore this version as a draft
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        @if (message is not null)
+        {
+            <div class="card-footer"><div class="alert @(succeeded ? "alert-success" : "alert-danger") mb-0">@message</div></div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string ConceptId { get; set; } = "";
+
+    /// <summary>False when the concept has been deleted: then even its latest version can be restored.</summary>
+    [Parameter]
+    public bool Exists { get; set; } = true;
+
+    [Parameter]
+    public EventCallback OnRestored { get; set; }
+
+    private IReadOnlyList<HistoryEntry>? entries;
+    private string? problem;
+    private HistoryEntry? selected;
+    private IReadOnlyList<DiffLine> diff = [];
+    private bool comparing;
+    private bool restorable;
+    private bool busy;
+    private string? message;
+    private bool succeeded;
+
+    protected override void OnParametersSet() => Load();
+
+    private void Load()
+    {
+        entries = null;
+        selected = null;
+        if (BundleService.BundlePath is not { } root || !BundleHistory.IsOn(root))
+        {
+            return;
+        }
+
+        problem = BundleHistory.Problem(root);
+        entries = problem is null ? BundleHistory.Log(root, ConceptId) : [];
+    }
+
+    private void Show(HistoryEntry entry, bool compare)
+    {
+        var root = BundleService.BundlePath!;
+        // The version a deletion left behind is the one before it.
+        var version = Exists || entry != entries![0] ? entry.Commit : entry.Commit + "^";
+        selected = entry;
+        comparing = compare;
+        diff = compare ? BundleHistory.Compare(root, ConceptId, version) : BundleHistory.Changes(root, ConceptId, entry.Commit);
+        restorable = BundleHistory.Read(root, ConceptId, version) is not null;
+        BundleService.Audit("view-version", ConceptId, detail: version);
+    }
+
+    private async Task Restore(HistoryEntry entry)
+    {
+        if (!BundleService.Can(Services.BundleRole.Contributor) || BundleService.BundlePath is not { } root)
+        {
+            return;
+        }
+
+        busy = true;
+        var version = Exists || entry != entries![0] ? entry.Commit : entry.Commit + "^";
+        var result = ConceptWriter.Restore(root, ConceptId, version, BundleService.Actor, DateTime.UtcNow);
+        BundleService.Audit("restore", ConceptId, detail: version, outcome: result.Success ? "ok" : "failed");
+        succeeded = result.Success;
+        message = result.Message;
+        busy = false;
+        if (result.Success)
+        {
+            BundleService.ReloadBundle();
+            await OnRestored.InvokeAsync();
+            Load();
+        }
+    }
+
+    private static string ActionLabel(string action) => action switch
+    {
+        "create" => "Created",
+        "update" => "Edited",
+        "link" => "Linked",
+        "flag" => "Flagged for review",
+        "approve" => "Approved",
+        "deprecate" => "Deprecated",
+        "draft" => "Returned to draft",
+        "delete" => "Deleted",
+        "restore" => "Restored",
+        "ingest" => "Imported",
+        _ => "Committed",
+    };
+}

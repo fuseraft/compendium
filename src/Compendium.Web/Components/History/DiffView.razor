@@ -1,0 +1,36 @@
+@using Compendium.Okf
+
+@if (Lines.Count == 0)
+{
+    <p class="text-muted small mb-0">@EmptyText</p>
+}
+else
+{
+    <pre class="diff-view mb-0" aria-label="Changes">@foreach (var line in Lines)
+{<span class="@ClassOf(line.Kind)">@PrefixOf(line.Kind)@line.Text
+</span>}</pre>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<DiffLine> Lines { get; set; } = [];
+
+    [Parameter]
+    public string EmptyText { get; set; } = "No differences.";
+
+    private static string ClassOf(DiffKind kind) => kind switch
+    {
+        DiffKind.Added => "diff-added",
+        DiffKind.Removed => "diff-removed",
+        DiffKind.Hunk => "diff-hunk",
+        _ => "diff-context",
+    };
+
+    private static string PrefixOf(DiffKind kind) => kind switch
+    {
+        DiffKind.Added => "+ ",
+        DiffKind.Removed => "- ",
+        DiffKind.Hunk => "",
+        _ => "  ",
+    };
+}

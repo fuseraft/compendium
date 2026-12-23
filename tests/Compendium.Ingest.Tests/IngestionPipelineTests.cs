@@ -40,6 +40,52 @@ public class IngestionPipelineTests
     }
 
     [Fact]
+    public void ARunIsOneCommitOfTheFilesItWrote()
+    {
+        var sourceDir = CreateTempDir();
+        var bundleDir = CreateTempDir();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(bundleDir, ".compendium"));
+            File.WriteAllText(Path.Combine(bundleDir, ".compendium", "config.json"), """{ "history": "git" }""");
+            File.WriteAllText(Path.Combine(bundleDir, "mine.txt"), "not ingested");
+            Git(bundleDir, "init", "-q");
+            File.WriteAllText(Path.Combine(sourceDir, "notes.txt"), "Some notes.");
+            File.WriteAllText(Path.Combine(sourceDir, "data.csv"), "Name,Owner\nWidget,Team A");
+
+            var result = new IngestionPipeline().Ingest(sourceDir, bundleDir);
+
+            Assert.Null(result.HistoryProblem);
+            Assert.Equal("Ingest 2 file(s)", Git(bundleDir, "log", "--format=%s").Trim());
+            Assert.Equal(
+                ["documents/notes.md", "documents/widget.md", "log.md", "references/data.csv", "references/notes.txt"],
+                Git(bundleDir, "show", "--name-only", "--format=", "HEAD").Split('\n', StringSplitOptions.RemoveEmptyEntries).Order());
+            Assert.Equal("ingest", BundleHistory.Recent(bundleDir)[0].Action);
+        }
+        finally
+        {
+            Directory.Delete(sourceDir, recursive: true);
+            Directory.Delete(bundleDir, recursive: true);
+        }
+    }
+
+    private static string Git(string directory, params string[] arguments)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("git") { WorkingDirectory = directory, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using var process = System.Diagnostics.Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.StandardError.ReadToEnd();
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+        return output;
+    }
+
+    [Fact]
     public void UsesTypeOptionForConceptFolderAndFrontmatter()
     {
         var sourceDir = CreateTempDir();

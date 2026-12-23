@@ -37,6 +37,11 @@ public sealed class BundleConfig
     [JsonPropertyName("allow_new_types")]
     public string AllowNewTypes { get; init; } = "open";
 
+    /// <summary>"git" makes each change Compendium writes to the bundle one commit.</summary>
+    public string? History { get; init; }
+
+    public bool KeepsGitHistory => string.Equals(History, "git", StringComparison.OrdinalIgnoreCase);
+
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     public static readonly BundleConfig Unconstrained = new();

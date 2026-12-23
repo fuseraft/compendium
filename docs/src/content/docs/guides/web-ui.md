@@ -31,6 +31,7 @@ Then open <http://localhost:5050>. It's meant for the person running it. Read
 | **Chat** | Ask the agent about the bundle. Read-only. Each answer lists the concepts the agent read, with their trust. See [Chat](/compendium/guides/chat/). |
 | **Ingest** | Upload files, ingest a local directory, or have the agent analyze a git repository. See [Ingestion](/compendium/guides/ingestion/#from-the-web-ui). |
 | **Review** | Approve or delete drafts. See [Review](/compendium/guides/review/). |
+| **History** | With [history](/compendium/guides/review/#history) on, the bundle's recent changes and its deleted concepts. Each concept's page also has a **History** card to compare versions and restore one. |
 | **New Bundle** | Create a bundle, like `compendium new`, and open it. Not shown when folder access is off. |
 | **Load Bundle** | Switch to another of the server's bundles, or open one by path, or pick one from the `catalog` folders it finds. Called **Bundles** when folder access is off, and then lists only the server's bundles. |
 | **Settings** | Configure the model provider. See [Configuration](/compendium/reference/configuration/). With sign-in on, only administrators see it, and the saved API key is never sent to the browser: leave the field blank to keep it. |
