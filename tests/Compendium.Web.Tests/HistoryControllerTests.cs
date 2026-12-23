@@ -91,7 +91,7 @@ public class HistoryControllerTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
         var concept = await Get($"/api/concepts/{Id}");
         Assert.Equal("draft", concept.GetProperty("status").GetString());
-        Assert.Equal(OkfBody(original), concept.GetProperty("body").GetString()!.Trim());
+        Assert.Equal(OkfBody(original).ReplaceLineEndings("\n"), concept.GetProperty("body").GetString()!.Trim().ReplaceLineEndings("\n"));
         Assert.Equal("restore", (await Get($"/api/history/{Id}"))[0].GetProperty("action").GetString());
     }
 
