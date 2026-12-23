@@ -20,12 +20,59 @@ public sealed class CompendiumTools
 
     private Bundle _bundle;
     private readonly ReadRoots _readRoots;
+    private readonly List<string> _read = [];
+    private readonly Lock _readLock = new();
 
     // The file tools read inside the bundle and inside extraReadRoots (e.g. a repository being analyzed), nowhere else.
     public CompendiumTools(Bundle bundle, IEnumerable<string>? extraReadRoots = null)
     {
         _bundle = bundle;
         _readRoots = new ReadRoots(new[] { bundle.RootPath }.Concat(extraReadRoots ?? []));
+    }
+
+    /// <summary>The concepts ReadConcept returned since the last ResetSources, in the order first read: an answer's sources.</summary>
+    public IReadOnlyList<string> SourcesRead
+    {
+        get
+        {
+            lock (_readLock)
+            {
+                return [.. _read];
+            }
+        }
+    }
+
+    public void ResetSources()
+    {
+        lock (_readLock)
+        {
+            _read.Clear();
+        }
+    }
+
+    [Description("""
+        Show what a folder of the bundle holds: its sections, each concept with its description and
+        trust, and its subfolders. Start here with no folder to see the whole bundle, then open
+        subfolders. Uses the folder's index.md when a person wrote one.
+        """)]
+    public string ReadIndex([Description("A folder in the bundle, e.g. 'systems'. Leave empty for the bundle root.")] string? directory = null)
+    {
+        var index = BundleIndex.For(_bundle, directory);
+        if (index is null)
+        {
+            var folders = BundleIndex.Directories(_bundle).Where(d => d.Length > 0).Order(StringComparer.Ordinal).ToList();
+            return folders.Count == 0
+                ? $"No folder '{directory}': every concept in this bundle is at its root. Call ReadIndex with no folder."
+                : $"No folder '{directory}'. Headings in an index are not folders. The folders are: {string.Join(", ", folders)}.";
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var text = BundleIndex.Render(index, id => ConceptTrust.Describe(_bundle.Concepts[id], now));
+        var where = index.Directory.Length == 0 ? "the bundle root" : $"'{index.Directory}'";
+        var source = index.HandWritten ? "index.md, written by a person" : "built from the concepts' frontmatter";
+        return text.Length == 0
+            ? $"{where} holds no concepts."
+            : $"Index of {where} ({source}). Concept ids are the link paths without .md, relative to {where}.\n\n{text}";
     }
 
     [Description("List concept ids in the knowledge bundle, optionally filtered by concept type.")]
@@ -40,27 +87,76 @@ public sealed class CompendiumTools
         return result.Length == 0 ? "No concepts found." : result;
     }
 
-    [Description("Read the full raw contents (frontmatter and body) of a concept by its id.")]
+    [Description("""
+        Read a concept by its id: its trust (status, who verified it, whether it is stale), the concepts
+        it links to and the ones that link to it, then its full frontmatter and body. Follow the links
+        to related concepts when the answer needs them.
+        """)]
     public string ReadConcept([Description("The concept id, e.g. 'systems/billing-service'.")] string id)
     {
-        return _bundle.Concepts.TryGetValue(id, out var concept)
-            ? concept.RawText
-            : $"No concept with id '{id}'.";
+        id = id.Trim().Trim('/');
+        if (id.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+        {
+            id = id[..^3];
+        }
+
+        if (!_bundle.Concepts.TryGetValue(id, out var concept))
+        {
+            return $"No concept with id '{id}'. Use SearchConcepts or ReadIndex to find the right id.";
+        }
+
+        lock (_readLock)
+        {
+            if (!_read.Contains(id))
+            {
+                _read.Add(id);
+            }
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var lines = new List<string> { $"Concept {id}", $"Trust: {ConceptTrust.Describe(concept, now)}" };
+        lines.AddRange(LinkLines("Links to", Links.OutgoingLinks(_bundle, id), now));
+        lines.AddRange(LinkLines("Linked from", Links.Backlinks(_bundle, id), now));
+        lines.Add("");
+        lines.Add(concept.RawText);
+        return string.Join('\n', lines);
     }
 
-    [Description("Search concept titles, descriptions, and bodies for a text query and return matching concept ids.")]
-    public string SearchConcepts([Description("Text to search for, case-insensitive.")] string query)
+    [Description("""
+        Search the bundle for concepts about a topic. Results are ranked by how well the words match the
+        title, tags, description and body, and by trust; each comes with its trust and the line that matched.
+        Use a few specific words, not a whole question.
+        """)]
+    public string SearchConcepts(
+        [Description("Words to search for, e.g. 'payment settlement'.")] string query,
+        [Description("How many results to return, 1 to 25. Default 10.")] int limit = 10)
     {
-        var matches = _bundle.Concepts.Values
-            .Where(c =>
-                c.Body.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                c.Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                c.Description.Contains(query, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(c => c.Id, StringComparer.Ordinal)
-            .Select(c => c.Id);
+        var now = DateTimeOffset.UtcNow;
+        var hits = ConceptSearch.Search(_bundle, query, now, Math.Clamp(limit, 1, 25));
+        if (hits.Count == 0)
+        {
+            return $"No concepts matched '{query}'. Try other words, or ReadIndex to browse.";
+        }
 
-        var result = string.Join('\n', matches);
-        return result.Length == 0 ? $"No concepts matched '{query}'." : result;
+        return string.Join("\n\n", hits.Select((h, i) =>
+            $"{i + 1}. {h.Concept.Id}: {h.Concept.Title} [{ConceptTrust.Describe(h.Concept, now)}]\n" +
+            $"   {h.Concept.Description}\n" +
+            $"   Matched: {string.Join(", ", h.MatchedTerms)}. \"{h.Snippet}\""));
+    }
+
+    private IEnumerable<string> LinkLines(string label, IReadOnlyList<string> ids, DateTimeOffset now)
+    {
+        if (ids.Count == 0)
+        {
+            yield break;
+        }
+
+        yield return $"{label}:";
+        foreach (var linked in ids)
+        {
+            var c = _bundle.Concepts[linked];
+            yield return $"- {linked}: {c.Title} [{ConceptTrust.Describe(c, now)}]";
+        }
     }
 
     [Description("List the concept types recognized by this bundle's spec (.compendium/config.json), with their directory and description. If the bundle has no spec, says so — any type is allowed.")]

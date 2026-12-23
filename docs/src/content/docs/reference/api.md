@@ -79,9 +79,17 @@ concepts it `links` to:
   "frontmatter": { "type": "System", "title": "Billing Service", "status": "stable", "...": "..." },
   "body": "# Overview\n\nThe Billing Service issues invoices...",
   "sources": [],
-  "links": [{ "id": "systems/inventory-service", "title": "Inventory Service" }]
+  "links": [{ "id": "systems/inventory-service", "title": "Inventory Service" }],
+  "linkedFrom": [{ "id": "processes/order-fulfillment", "title": "Order Fulfillment" }],
+  "trust": "unverified",
+  "staleAfter": null,
+  "stale": false
 }
 ```
+
+`linkedFrom` lists the concepts that link to this one. `trust` is OKF's trust tier from
+`verified`: `unverified`, `machine-confirmed` or `human-reviewed`. `stale` is true once
+`staleAfter` (the concept's `stale_after`) has passed. These four fields were added in v0.3.0.
 
 ## Search
 
@@ -89,8 +97,11 @@ concepts it `links` to:
 GET /api/concepts/search?q=reservation&type=Integration&tag=billing&limit=10
 ```
 
-Finds concepts whose title, description or body contains `q`, regardless of case. `q` is required;
-`limit` defaults to 10. Each result has a `snippet` with the match in `<mark>`:
+Finds concepts by the words in `q`, best match first: words in the title count most, then tags,
+id and description, then the body, and trust moves results up or down (see
+[how search ranks](/compendium/guides/chat/#how-search-ranks)). `q` is required; `limit` defaults
+to 10, at most 100. Each result has a `snippet`, the passage that matched as HTML: the concept's
+text is encoded and matched words are in `<mark>`.
 
 ```json
 {
@@ -102,11 +113,19 @@ Finds concepts whose title, description or body contains `q`, regardless of case
       "type": "Integration",
       "title": "Billing to Inventory: reservation release",
       "description": "Billing Service notifies Inventory Service to release a reservation once payment settles.",
-      "snippet": "...notifies Inventory Service to release a <mark>reservation</mark> once payment settles."
+      "snippet": "When the Billing Service confirms payment, it publishes an event that releases the stock <mark>reservation</mark>…",
+      "status": "stable",
+      "trust": "unverified",
+      "stale": false,
+      "score": 9.2,
+      "matched": ["reservation"]
     }
   ]
 }
 ```
+
+Before v0.3.0, results were every concept containing `q` as one string, in id order, and the
+snippet wasn't encoded. `status`, `trust`, `stale`, `score` and `matched` were added in v0.3.0.
 
 ## Create a concept
 

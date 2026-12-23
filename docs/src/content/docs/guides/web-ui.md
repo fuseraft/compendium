@@ -27,8 +27,8 @@ Then open <http://localhost:5050>. It's meant for the person running it. Read
 
 | Page | What it's for |
 |------|---------------|
-| **Home** | The loaded bundle's concepts. Filter them by type, or search titles and descriptions. Open one to read it. |
-| **Chat** | Ask the agent about the bundle. Read-only. See [Chat](/compendium/guides/chat/). |
+| **Home** | The loaded bundle's concepts. Filter them by type, or search: results come best match first, each with the passage that matched (see [how search ranks](/compendium/guides/chat/#how-search-ranks)). Stale concepts are marked. Open one to read it: the concept page shows its trust tier, a warning once it's stale, and the concepts that link to it. |
+| **Chat** | Ask the agent about the bundle. Read-only. Each answer lists the concepts the agent read, with their trust. See [Chat](/compendium/guides/chat/). |
 | **Ingest** | Upload files, ingest a local directory, or have the agent analyze a git repository. See [Ingestion](/compendium/guides/ingestion/#from-the-web-ui). |
 | **Review** | Approve or delete drafts. See [Review](/compendium/guides/review/). |
 | **New Bundle** | Create a bundle, like `compendium new`, and open it. Not shown when folder access is off. |

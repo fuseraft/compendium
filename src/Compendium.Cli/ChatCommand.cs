@@ -49,8 +49,34 @@ public static class ChatCommand
                 break;
             }
 
-            var response = await agent.RunAsync(input, session);
+            tools.ResetSources();
+            Microsoft.Agents.AI.AgentResponse response;
+            try
+            {
+                response = await agent.RunAsync(input, session);
+            }
+            catch (Exception ex) when (ex is System.ClientModel.ClientResultException or HttpRequestException or TaskCanceledException)
+            {
+                // A model or network failure ends this question, not the session.
+                Console.WriteLine($"The model request failed: {ex.Message.Split('\n')[0]}");
+                continue;
+            }
+
             Console.WriteLine(response.Text);
+            if (tools.SourcesRead.Count > 0)
+            {
+                var now = DateTimeOffset.UtcNow;
+                var current = Compendium.Okf.BundleLoader.LoadBundle(bundle.RootPath);
+                Console.WriteLine("\nSources the agent read:");
+                foreach (var id in tools.SourcesRead.Where(current.Concepts.ContainsKey))
+                {
+                    Console.WriteLine($"  {id} ({Compendium.Okf.ConceptTrust.Describe(current.Concepts[id], now)})");
+                }
+            }
+            else
+            {
+                Console.WriteLine("\nThe agent didn't open any concept for this answer. Check it against the bundle before relying on it.");
+            }
         }
 
         return 0;

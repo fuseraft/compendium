@@ -17,7 +17,12 @@ public sealed class Concept
         ? value?.ToString() ?? ""
         : "";
 
-    public string Status => Frontmatter.TryGetValue("status", out var value) && value is not null
-        ? value.ToString()!
-        : "unknown";
+    // Absent status means stable (SPEC.md §5.4).
+    public string Status => Frontmatter.TryGetValue("status", out var value) && value?.ToString() is { Length: > 0 } status
+        ? status
+        : "stable";
+
+    public IReadOnlyList<string> Tags => Frontmatter.TryGetValue("tags", out var value) && value is IEnumerable<object> tags
+        ? tags.Select(t => t?.ToString() ?? "").Where(t => t.Length > 0).ToList()
+        : [];
 }

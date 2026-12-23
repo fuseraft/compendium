@@ -84,6 +84,40 @@ compendium list --bundle my-catalog --tag finance --format json
 
 Filters match regardless of case, and combine.
 
+## `compendium search`
+
+```bash
+compendium search payment settlement --bundle my-catalog
+compendium search refunds --bundle my-catalog --type Process --format json
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--bundle` | The bundle to search. Required. |
+| `--type` | Only concepts of this type. |
+| `--limit` | How many results, best first. Defaults to 10. |
+| `--format` | `text` (default), each result with its id, title, trust and the passage that matched, or `json`, with `status`, `trust`, `stale`, `score` and `matched` words too. |
+
+Everything that isn't an option is the search. See [how search ranks](/compendium/guides/chat/#how-search-ranks).
+Added in v0.3.0.
+
+## `compendium index`
+
+```bash
+compendium index --bundle my-catalog
+compendium index --bundle my-catalog --folder systems
+compendium index --bundle my-catalog --write
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--bundle` | The bundle. Required. |
+| `--folder` | The folder to show. Defaults to the bundle root. |
+| `--write` | Write an `index.md` into every folder that has none, and refresh the ones Compendium wrote. An `index.md` a person wrote is left alone. |
+
+Without `--write` it prints the folder's index, with each concept's trust. See
+[Indexes](/compendium/guides/bundles/#indexes). Added in v0.3.0.
+
 ## `compendium --version`
 
 Prints the version.

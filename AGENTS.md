@@ -81,6 +81,7 @@ docs/                  Astro + Starlight site → fuseraft.ai/compendium (pages 
 | A page that reads or writes a bundle | Use `BundleService` (call `InitializeAsync` first), never a path from the browser unless `AllowFolderAccess`; check `Can(role)` before a write, attribute it to `BundleService.Actor`, and `Audit` it |
 | An API action | Pass the role it needs and an audit action to `TryGetBundle`; `SignInTests` |
 | A Web setting | `docs/.../reference/configuration.md` |
+| Search, indexes or trust | One implementation each in `Compendium.Okf` (`ConceptSearch`, `BundleIndex`, `ConceptTrust`, `Links.Backlinks`), used by the agent, Web UI, API and CLI alike; no embeddings or vector store; `docs/.../guides/chat.md#how-search-ranks` |
 | A NuGet package | Keep `Microsoft.Agents.AI*` and `OpenAI` in step (Dependabot groups them) |
 
 ---

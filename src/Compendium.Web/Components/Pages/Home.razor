@@ -21,7 +21,7 @@
     {
         <div class="mb-3">
             <input type="text" class="form-control" placeholder="Search concepts..."
-                   @bind="searchQuery" @bind:event="oninput" @onkeyup="FilterConcepts" />
+                   @bind="searchQuery" @bind:event="oninput" @onkeyup="OnSearchKey" @onblur="AuditSearch" />
         </div>
 
         <div class="mb-3">
@@ -47,11 +47,21 @@
                                 </a>
                             </h5>
                             <p class="card-text text-muted small">@concept.Description</p>
+                            @if (snippets.TryGetValue(concept.Id, out var snippet) && snippet != concept.Description)
+                            {
+                                <p class="card-text small fst-italic">@snippet</p>
+                            }
                         </div>
                         <div class="card-footer bg-transparent border-top">
                             <div class="d-flex justify-content-between align-items-center">
                                 <span class="badge bg-primary">@concept.Type</span>
-                                <span class="badge @GetStatusBadgeClass(concept.Status)">@concept.Status</span>
+                                <span>
+                                    @if (ConceptTrust.IsStale(concept, now))
+                                    {
+                                        <span class="badge bg-danger" title="Past its stale_after date">stale</span>
+                                    }
+                                    <span class="badge @GetStatusBadgeClass(concept.Status)">@concept.Status</span>
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -74,6 +84,9 @@
     private HashSet<string> conceptTypes = new();
     private string searchQuery = "";
     private string selectedType = "";
+    private string lastAudited = "";
+    private Dictionary<string, string> snippets = new();
+    private readonly DateTimeOffset now = DateTimeOffset.UtcNow;
 
     protected override async Task OnInitializedAsync()
     {
@@ -95,12 +108,37 @@
 
     private void FilterConcepts()
     {
-        filteredConcepts = allConcepts
-            .Where(c => string.IsNullOrEmpty(selectedType) || c.Type == selectedType)
-            .Where(c => string.IsNullOrEmpty(searchQuery) ||
-                        c.Title.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) ||
-                        c.Description.Contains(searchQuery, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        if (string.IsNullOrWhiteSpace(searchQuery) || BundleService.CurrentBundle is not { } bundle)
+        {
+            snippets = new();
+            filteredConcepts = allConcepts.Where(c => string.IsNullOrEmpty(selectedType) || c.Type == selectedType).ToList();
+            return;
+        }
+
+        var hits = ConceptSearch.Search(bundle, searchQuery, DateTimeOffset.UtcNow, limit: allConcepts.Count,
+            filter: c => string.IsNullOrEmpty(selectedType) || c.Type == selectedType);
+        snippets = hits.ToDictionary(h => h.Concept.Id, h => h.Snippet);
+        filteredConcepts = hits.Select(h => h.Concept).ToList();
+    }
+
+    private void OnSearchKey(KeyboardEventArgs e)
+    {
+        FilterConcepts();
+        if (e.Key == "Enter")
+        {
+            AuditSearch();
+        }
+    }
+
+    // Each search the person settles on is audited, not every keystroke.
+    private void AuditSearch()
+    {
+        var query = searchQuery.Trim();
+        if (query.Length > 0 && query != lastAudited)
+        {
+            lastAudited = query;
+            BundleService.Audit("search", detail: query);
+        }
     }
 
     private string GetStatusBadgeClass(string status) => status.ToLower() switch

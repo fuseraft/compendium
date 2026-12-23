@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 
 namespace Compendium.Okf;
@@ -67,7 +68,29 @@ public static partial class Links
         return result;
     }
 
-    private static string Normalize(string baseDir, string relativePath)
+    private static readonly ConditionalWeakTable<Bundle, Dictionary<string, List<string>>> IncomingCache = new();
+
+    /// <summary>The concepts that link to this one, so a reader can follow links in both directions.</summary>
+    public static IReadOnlyList<string> Backlinks(Bundle bundle, string conceptId)
+    {
+        var incoming = IncomingCache.GetValue(bundle, b =>
+        {
+            var map = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            foreach (var from in b.Concepts.Keys.Order(StringComparer.Ordinal))
+            {
+                foreach (var to in OutgoingLinks(b, from).Where(to => to != from))
+                {
+                    (map.TryGetValue(to, out var list) ? list : map[to] = []).Add(from);
+                }
+            }
+
+            return map;
+        });
+
+        return incoming.TryGetValue(conceptId, out var sources) ? sources : [];
+    }
+
+    internal static string Normalize(string baseDir, string relativePath)
     {
         var segments = new List<string>(baseDir.Length == 0 ? [] : baseDir.Split('/'));
 

@@ -52,6 +52,76 @@ public class CompendiumToolsTests
     }
 
     [Fact]
+    public void SearchConceptsRanksAndShowsTrustAndTheMatchingLine()
+    {
+        var tools = LoadTools();
+
+        var result = tools.SearchConcepts("payment settles", limit: 2);
+
+        Assert.StartsWith("1. integrations/billing-to-inventory: Billing to Inventory", result);
+        Assert.Contains("[stable, unverified]", result);
+        Assert.Contains("Matched: payment, settles.", result);
+        Assert.DoesNotContain("3. ", result);
+    }
+
+    [Fact]
+    public void SearchConceptsSaysWhatToTryWhenNothingMatches() =>
+        Assert.Contains("ReadIndex", LoadTools().SearchConcepts("zebra"));
+
+    [Fact]
+    public void ReadIndexStartsAtTheRootAndAnnotatesTrust()
+    {
+        var result = LoadTools().ReadIndex();
+
+        Assert.Contains("index.md, written by a person", result);
+        Assert.Contains("* [Billing Service](systems/billing-service.md) - Owns invoicing", result);
+        Assert.Contains("[stable, unverified]", result);
+    }
+
+    [Fact]
+    public void ReadIndexOpensAFolderAndRefusesOthers()
+    {
+        var tools = LoadTools();
+
+        Assert.Contains("* [Inventory Service](inventory-service.md)", tools.ReadIndex("systems"));
+        var miss = tools.ReadIndex("business-processes");
+        Assert.Contains("No folder", miss);
+        Assert.Contains("integrations, processes, systems", miss);
+        Assert.Contains("No folder", tools.ReadIndex("../.."));
+    }
+
+    [Fact]
+    public void ReadConceptShowsTrustAndLinksBothWays()
+    {
+        var result = LoadTools().ReadConcept("systems/inventory-service");
+
+        Assert.Contains("Trust: stable, unverified", result);
+        Assert.Contains("Linked from:\n- integrations/billing-to-inventory", result);
+        Assert.Contains("- systems/billing-service: Billing Service", result);
+        Assert.Contains("type: System", result);
+    }
+
+    [Fact]
+    public void ReadConceptAcceptsAPathWithMdExtension() =>
+        Assert.Contains("Trust:", LoadTools().ReadConcept("systems/billing-service.md"));
+
+    [Fact]
+    public void SourcesAreTheConceptsReadSinceTheLastReset()
+    {
+        var tools = LoadTools();
+        tools.ReadConcept("systems/billing-service");
+        tools.SearchConcepts("inventory");
+        tools.ReadConcept("nope");
+        tools.ReadConcept("processes/order-fulfillment");
+        tools.ReadConcept("systems/billing-service");
+
+        Assert.Equal(["systems/billing-service", "processes/order-fulfillment"], tools.SourcesRead);
+
+        tools.ResetSources();
+        Assert.Empty(tools.SourcesRead);
+    }
+
+    [Fact]
     public void ListConceptTypesReportsNoSpecWhenBundleHasNoConfig()
     {
         var tools = LoadTools();

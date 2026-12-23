@@ -133,7 +133,7 @@ public static class ConceptWriter
         // write lands back at draft; only a human promotes to stable.
         ReplaceOrAddLine(frontmatterLines, @"^status:\s*\S+", "status: draft");
         // The person who verified the old body didn't verify this one.
-        frontmatterLines.RemoveAll(l => Regex.IsMatch(l, @"^verified:\s*\{"));
+        RemoveKey(frontmatterLines, "verified");
 
         var newText = "---\n" + string.Join('\n', frontmatterLines) + "\n---\n\n" + newBody.TrimEnd('\n') + "\n";
         File.WriteAllText(path, newText);
@@ -284,8 +284,7 @@ public static class ConceptWriter
         // Add verified marker if promoting to stable
         if (newStatus.ToLower() == "stable")
         {
-            var verifiedLine = $"verified: {{ by: {actor}, at: {atUtc:yyyy-MM-ddTHH:mm:ssZ} }}";
-            ReplaceOrAddLine(frontmatterLines, @"^verified:\s*\{", verifiedLine);
+            AddVerification(frontmatterLines, $"{{ by: {actor}, at: {atUtc:yyyy-MM-ddTHH:mm:ssZ} }}");
         }
 
         var body = string.Join('\n', lines[(closingLine + 1)..]);
@@ -334,6 +333,56 @@ public static class ConceptWriter
 
         fullPath = candidate;
         return new WriteResult(true, "");
+    }
+
+    // OKF allows `verified` as one mapping or a list of them (SPEC.md §5.2); each approval is one more event.
+    private static void AddVerification(List<string> lines, string entry)
+    {
+        var (start, end) = FindKey(lines, "verified");
+        if (start < 0)
+        {
+            lines.Add($"verified: {entry}");
+            return;
+        }
+
+        var inline = lines[start]["verified:".Length..].Trim();
+        var block = new List<string> { "verified:" };
+        if (inline.Length > 0)
+        {
+            block.Add($"  - {inline}");
+        }
+
+        block.AddRange(lines.Skip(start + 1).Take(end - start - 1));
+        block.Add($"  - {entry}");
+        lines.RemoveRange(start, end - start);
+        lines.InsertRange(start, block);
+    }
+
+    private static void RemoveKey(List<string> lines, string key)
+    {
+        var (start, end) = FindKey(lines, key);
+        if (start >= 0)
+        {
+            lines.RemoveRange(start, end - start);
+        }
+    }
+
+    // A top-level key and the indented or list lines under it.
+    private static (int Start, int End) FindKey(List<string> lines, string key)
+    {
+        var start = lines.FindIndex(l => Regex.IsMatch(l.TrimEnd('\r'), $@"^{Regex.Escape(key)}:(\s|$)"));
+        if (start < 0)
+        {
+            return (-1, -1);
+        }
+
+        var end = start + 1;
+        while (end < lines.Count && lines[end].Length > 0 && (lines[end][0] is ' ' or '\t' || lines[end].StartsWith("- ", StringComparison.Ordinal)))
+        {
+            end++;
+        }
+
+        return (start, end);
     }
 
     private static void ReplaceOrAddLine(List<string> lines, string pattern, string replacement)
