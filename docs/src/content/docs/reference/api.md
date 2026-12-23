@@ -352,6 +352,34 @@ Content-Type: application/json
 | `withdraw` | The submitter | |
 | `message` | The submitter or a reviewer | `text` |
 
+## Integration map
+
+Added in v0.3.0. The bundle's systems and how data moves between them; see
+[Integrations](/compendium/guides/web-ui/#integrations). Needs the Reader role.
+
+```http
+GET /api/map?bundle=engineering&filter=billing
+```
+
+```json
+{
+  "nodes": [ { "key": "systems/billing-service", "label": "Billing Service", "concept": "systems/billing-service" },
+             { "key": "name:financedw", "label": "FinanceDW", "concept": null } ],
+  "edges": [ { "from": "systems/billing-service", "to": "systems/inventory-service", "via": "integrations/billing-to-inventory",
+               "title": "Billing to Inventory: reservation release", "purpose": "…", "evidence": [ "ADR-014 Billing/Inventory decoupling" ],
+               "trust": "stable, unverified" } ]
+}
+```
+
+`filter` keeps the systems whose name or id contains it, with their neighbours.
+
+```http
+GET /api/map/path?from=systems/orders&to=name:financedw
+```
+
+Answers `{ "from", "to", "paths" }`, each path a list of edges, shortest first; `404` if either key isn't
+on the map.
+
 ## Bookmarks
 
 Added in v0.3.0. Your bookmark folders in a bundle, and the ones colleagues share with you there.

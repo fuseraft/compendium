@@ -31,6 +31,7 @@ Then open <http://localhost:5050>. It's meant for the person running it. Read
 | **Chat** | Ask the agent about the bundle. Read-only. Each answer lists the concepts the agent read, with their trust. See [Chat](/compendium/guides/chat/). |
 | **Ingest** | Upload files, ingest a local directory, or have the agent analyze a git repository. See [Ingestion](/compendium/guides/ingestion/#from-the-web-ui). |
 | **Reports** | For a bundle's curators: how its concepts are used, and which may need attention. See [Usage and content health](#usage-and-content-health). |
+| **Integrations** | The bundle's systems and how data moves between them: trace a path, filter, and ask about it. See [Integrations](#integrations). |
 | **Your contributions** | What you've written, reviewed, commented and submitted in the bundle. See [Profiles](#profiles). |
 | **Saved** | Your bookmarks in the bundle, in folders. Save a concept from its page; with sign-in on, share a folder with colleagues. See [Bookmarks](#bookmarks). |
 | **Submissions** | Contributors submit text, files or a form, and follow what reviewers decided; reviewers decide on each item. See [Submissions](/compendium/guides/submissions/). |
@@ -95,6 +96,30 @@ work in it.
 With sign-in on, you can share a folder: list the user names it's for. Each of them sees it under
 **Shared with you**, read-only, but only in that bundle, so only if they can read it; anyone else
 named sees nothing. Sharing is in the [audit log](/compendium/guides/sign-in/#the-audit-log).
+
+### Integrations
+
+Added in v0.3.0. **Integrations** maps the bundle's systems and how data moves between them. It's read
+from the concepts, and nothing on it is inferred beyond what they say:
+
+- A **Data Map** concept moves data from each of its `source_systems` to each of its
+  `destination_systems`. See [Data maps](/compendium/guides/data-maps/).
+- An **Integration** concept moves data from its `from` to its `to`, each a concept id or a system's
+  title, or a list of them. Without those, from the first system it links to, to the others.
+
+A system is a concept of type System, Application, Service or Database, matched by id or title. A name
+only a data map gives, with no concept, appears with a dashed outline.
+
+- **Trace a path**: pick two systems to see every way data gets from one to the other, shortest first,
+  up to 6 steps. Each step names the concept that describes it, its purpose, how far it's trusted and
+  its evidence (the concept's `sources`). If data only moves the other way, it says so.
+- **Ask the assistant about this** opens Chat with the question filled in, for what happens to the data
+  on the way.
+- **Filter** to a system and the systems it exchanges data with.
+- The **Connections** table lists every step, for screen readers and for copying. The picture above
+  it, which you can hide, shows the same thing. It's still: nothing moves.
+
+The API has the same: see [Integration map](/compendium/reference/api/#integration-map).
 
 ### Profiles
 
