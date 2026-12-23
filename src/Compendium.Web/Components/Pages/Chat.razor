@@ -159,6 +159,10 @@
 @code {
     private List<ChatMessage> messages = new();
     private string userInput = "";
+
+    /// <summary>A question to start with, such as one the integration map suggests. It's only filled in, never sent.</summary>
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? Question { get; set; }
     private bool isProcessing = false;
     private bool preventKeyDefault = false;
     private Microsoft.Agents.AI.AIAgent? agent;
@@ -167,6 +171,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (!string.IsNullOrWhiteSpace(Question) && Question.Length <= 500)
+        {
+            userInput = Question.Trim();
+        }
+
         await BundleService.InitializeAsync();
         if (BundleService.CurrentBundle == null)
             return;

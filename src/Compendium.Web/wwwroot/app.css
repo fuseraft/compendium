@@ -321,3 +321,12 @@ h1:focus {
 }
 
 .comment-text { white-space: pre-wrap; }
+
+/* Integration map: a still picture; nothing on it moves. */
+.integration-map .map-node rect { fill: var(--bs-body-bg, #fff); stroke: #8a7f74; stroke-width: 1.5; }
+.integration-map .map-node-named rect { stroke-dasharray: 5 3; }
+.integration-map .map-node text { font-size: 13px; fill: currentColor; }
+.integration-map a.map-node:focus rect, .integration-map a.map-node:hover rect { stroke: #c2452d; stroke-width: 2.5; }
+.integration-map .map-edge { fill: none; stroke: #9b918a; stroke-width: 1.5; }
+.integration-map .map-edge-on-path { stroke: #c2452d; stroke-width: 3; }
+.integration-map .map-arrow { fill: #9b918a; }
